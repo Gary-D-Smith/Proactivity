@@ -51,6 +51,9 @@ struct proactivityApp: App {
                 .task {
                     await MainActor.run {
                         seedDefaultsIfEmpty(sharedModelContainer.mainContext)
+                        // Sync latest flow history to widget on app launch
+                        let flowHistoryService = FlowHistoryService(modelContext: sharedModelContainer.mainContext)
+                        flowHistoryService.syncLatestExistingHistoryToWidget()
                     }
                 }
         }

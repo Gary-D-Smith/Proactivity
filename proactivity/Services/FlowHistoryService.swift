@@ -7,6 +7,7 @@
 
 import Foundation
 import SwiftData
+import WidgetKit
 
 @Observable
 class FlowHistoryService {
@@ -14,6 +15,79 @@ class FlowHistoryService {
     
     init(modelContext: ModelContext) {
         self.modelContext = modelContext
+    }
+    
+    // MARK: - Widget Sync
+    
+    /// Sync the most recent existing flow history entry to widget storage
+    /// Call this on app launch to ensure widget has data if history already exists
+    func syncLatestExistingHistoryToWidget() {
+        let allHistory = getAllHistory()
+        print("📊 Widget sync: Found \(allHistory.count) flow history entries")
+        guard let latestHistory = allHistory.first else {
+            print("📊 Widget sync: No flow history exists, nothing to sync")
+            return
+        }
+        print("📊 Widget sync: Syncing latest entry (ID: \(latestHistory.historyID))")
+        syncLatestToWidget(latestHistory)
+    }
+    
+    /// Sync the most recent flow history entry to widget storage
+    private func syncLatestToWidget(_ history: FlowHistory) {
+        // Get the experience to get emoji and title
+        let experienceID = history.experienceID
+        let experienceDescriptor = FetchDescriptor<Experience>(
+            predicate: #Predicate { $0.experience_ID == experienceID }
+        )
+        
+        guard let experience = try? modelContext.fetch(experienceDescriptor).first else {
+            print("⚠️ Experience not found for widget sync")
+            return
+        }
+        
+        // Extract message from output data (handle BasicOutput format)
+        var message: String
+        if let outputString = history.getOutputAsString() {
+            if let basicOutput = try? history.getOutputAsJSON(BasicOutput.self) {
+                message = basicOutput.message
+            } else {
+                message = outputString
+            }
+        } else {
+            message = "No output available"
+        }
+        
+        // Clean markdown (same as FlowHistoryDisplay)
+        message = cleanMarkdown(message)
+        
+        // Sync to widget
+        print("📊 Widget sync: Syncing to widget - Experience: \(experience.title), Message length: \(message.count)")
+        WidgetDataService.shared.syncLatestFlowHistory(
+            historyID: history.historyID,
+            experienceID: history.experienceID,
+            experienceTitle: experience.title,
+            experienceEmoji: experience.img,
+            outputMessage: message,
+            timeRun: history.timeRun
+        )
+        print("✅ Widget sync: Successfully synced to widget")
+        
+        // Reload widget timeline to show updated data
+        WidgetCenter.shared.reloadTimelines(ofKind: "proactivityWidget")
+        print("✅ Widget sync: Requested widget timeline reload")
+    }
+    
+    private func cleanMarkdown(_ text: String) -> String {
+        var cleaned = text
+        // Remove markdown headers (##, ###, etc.)
+        cleaned = cleaned.replacingOccurrences(of: #"^#{1,6}\s+"#, with: "", options: .regularExpression)
+        // Remove bold markers (**text**)
+        cleaned = cleaned.replacingOccurrences(of: #"\*\*([^*]+)\*\*"#, with: "$1", options: .regularExpression)
+        // Remove italic markers (*text*)
+        cleaned = cleaned.replacingOccurrences(of: #"(?<!\*)\*([^*]+)\*(?!\*)"#, with: "$1", options: .regularExpression)
+        // Clean up extra whitespace
+        cleaned = cleaned.replacingOccurrences(of: #"\n{3,}"#, with: "\n\n", options: .regularExpression)
+        return cleaned.trimmingCharacters(in: .whitespacesAndNewlines)
     }
     
     // MARK: - Create
@@ -37,6 +111,8 @@ class FlowHistoryService {
         
         do {
             try modelContext.save()
+            // Sync to widget after successful save
+            syncLatestToWidget(history)
         } catch {
             print("Failed to save flow history: \(error)")
         }
