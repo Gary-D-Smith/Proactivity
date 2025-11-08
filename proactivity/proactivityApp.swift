@@ -47,6 +47,7 @@ struct proactivityApp: App {
                 .environment(ExperienceService(modelContext: sharedModelContainer.mainContext))
                 .environment(UserService(modelContext: sharedModelContainer.mainContext))
                 .environment(FlowHistoryService(modelContext: sharedModelContainer.mainContext))
+                .environment(AnthropicService())
                 .task {
                     await MainActor.run {
                         seedDefaultsIfEmpty(sharedModelContainer.mainContext)
