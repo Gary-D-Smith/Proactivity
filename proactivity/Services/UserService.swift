@@ -2,7 +2,7 @@
 //  UserService.swift
 //  proactivity
 //
-//  Created by Assistant on 11/1/25.
+//  Created by Gary Smith on 11/1/25.
 //
 
 import Foundation
@@ -98,18 +98,18 @@ class UserService {
         }
     }
     
-    /// Sync experiences with their individual isEnabled states
-    /// Call this when you want to migrate from individual Experience.isEnabled to centralized User state
+    /// Sync experiences - can be used to enable all experiences or reset state
+    /// Note: Experience.isEnabled has been removed - all state is managed via User.enabledExperienceIDs
     func syncWithExperiences(_ experiences: [Experience]) {
         guard let user = currentUser else { return }
         
         // Clear current enabled experiences
         user.enabledExperienceIDs.removeAll()
         
-        // Add all currently enabled experiences
-        for experience in experiences where experience.isEnabled {
-            user.enableExperience(experience.experience_ID)
-        }
+        // Optionally enable all experiences by default
+        // for experience in experiences {
+        //     user.enableExperience(experience.experience_ID)
+        // }
         
         do {
             try modelContext.save()

@@ -101,7 +101,7 @@ private struct ExperienceCard: View {
                             userService.toggleExperience(exp.experience_ID)
                         }
                     ))
-                    .toggleStyle(SwitchToggleStyle())
+                    .toggleStyle(SwitchToggleStyle(tint: .black))
                     .accessibilityLabel(isEnabled ? "Disable \(exp.title)" : "Enable \(exp.title)")
                     
                     Spacer()

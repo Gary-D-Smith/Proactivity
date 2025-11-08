@@ -25,9 +25,6 @@ final class Experience {
     // Foreign key placeholder
     var creator_ID: UUID
 
-    // Status
-    var isEnabled: Bool
-
     // Bookkeeping
     var createdAt: Date
     var updatedAt: Date
@@ -43,7 +40,6 @@ final class Experience {
         creator_ID: UUID,
         outputSpecsJSON: Data,
         exampleJSON: Data,
-        isEnabled: Bool = true,
         createdAt: Date = .now,
         updatedAt: Date = .now
     ) {
@@ -56,7 +52,6 @@ final class Experience {
         self.creator_ID = creator_ID
         self.outputSpecsJSON = outputSpecsJSON
         self.exampleJSON = exampleJSON
-        self.isEnabled = isEnabled
         self.createdAt = createdAt
         self.updatedAt = updatedAt
     }
