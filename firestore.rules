@@ -1,0 +1,30 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Users collection
+    match /users/{userId} {
+      // Users can read/write their own data
+      allow read, write: if request.auth != null && request.auth.uid == userId;
+
+      // Experience states subcollection
+      match /experienceStates/{experienceId} {
+        allow read, write: if request.auth != null && request.auth.uid == userId;
+      }
+    }
+
+    // Experiences collection - readable by all authenticated users
+    match /experiences/{experienceId} {
+      allow read: if request.auth != null;
+      // Only allow writes from admin or Cloud Functions
+      allow write: if false; // Cloud Functions use admin SDK, bypass rules
+    }
+
+    // User results - only accessible by the user
+    match /userResults/{userId}/{document=**} {
+      allow read: if request.auth != null && request.auth.uid == userId;
+      // Only Cloud Functions can write
+      allow write: if false;
+    }
+  }
+}

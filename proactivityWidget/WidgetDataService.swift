@@ -13,7 +13,7 @@ class WidgetDataService {
     static let shared = WidgetDataService()
     
     // App Group identifier - must match in both targets
-    private let appGroupIdentifier = "group.com.proactivity.widget"
+    private let appGroupIdentifier = "group.io.proactivity.app"
     private let flowHistoryKey = "latestFlowHistory"
     
     private var sharedUserDefaults: UserDefaults? {

@@ -7,6 +7,9 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		EAA998F02F12FAB30015442A /* FirebaseFunctions in Frameworks */ = {isa = PBXBuildFile; productRef = EAA998EF2F12FAB30015442A /* FirebaseFunctions */; };
+		EAA998F22F12FB100015442A /* FirebaseCore in Frameworks */ = {isa = PBXBuildFile; productRef = EAA998F12F12FB100015442A /* FirebaseCore */; };
+		EAA998F42F12FB170015442A /* FirebaseMessaging in Frameworks */ = {isa = PBXBuildFile; productRef = EAA998F32F12FB170015442A /* FirebaseMessaging */; };
 		EAB2F6BF2EBEF53900AC22D1 /* WidgetKit.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = EAB2F6BE2EBEF53900AC22D1 /* WidgetKit.framework */; };
 		EAB2F6C12EBEF53900AC22D1 /* SwiftUI.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = EAB2F6C02EBEF53900AC22D1 /* SwiftUI.framework */; };
 		EAB2F6D22EBEF53A00AC22D1 /* proactivityWidgetExtension.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = EAB2F6BC2EBEF53900AC22D1 /* proactivityWidgetExtension.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
@@ -38,6 +41,7 @@
 
 /* Begin PBXFileReference section */
 		06A6C1002E9CC61C00B9DD23 /* Proactivity.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Proactivity.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		EAA997BE2F12F97C0015442A /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; name = Info.plist; path = proactivity/Info.plist; sourceTree = "<group>"; };
 		EAB2F6BC2EBEF53900AC22D1 /* proactivityWidgetExtension.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = proactivityWidgetExtension.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 		EAB2F6BE2EBEF53900AC22D1 /* WidgetKit.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = WidgetKit.framework; path = System/Library/Frameworks/WidgetKit.framework; sourceTree = SDKROOT; };
 		EAB2F6C02EBEF53900AC22D1 /* SwiftUI.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = SwiftUI.framework; path = System/Library/Frameworks/SwiftUI.framework; sourceTree = SDKROOT; };
@@ -58,6 +62,13 @@
 			);
 			target = 06A6C0FF2E9CC61C00B9DD23 /* Proactivity */;
 		};
+		06A6C10F2E9CC61D00B9DD25 /* Exceptions for "proactivity" folder in "Proactivity" target */ = {
+			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
+			membershipExceptions = (
+				Info.plist,
+			);
+			target = 06A6C0FF2E9CC61C00B9DD23 /* Proactivity */;
+		};
 		EAB2F6D32EBEF53A00AC22D1 /* Exceptions for "proactivityWidget" folder in "proactivityWidgetExtension" target */ = {
 			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
 			membershipExceptions = (
@@ -70,6 +81,9 @@
 /* Begin PBXFileSystemSynchronizedRootGroup section */
 		06A6C1022E9CC61C00B9DD23 /* proactivity */ = {
 			isa = PBXFileSystemSynchronizedRootGroup;
+			exceptions = (
+				06A6C10F2E9CC61D00B9DD25 /* Exceptions for "proactivity" folder in "Proactivity" target */,
+			);
 			path = proactivity;
 			sourceTree = "<group>";
 		};
@@ -89,6 +103,9 @@
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				EAA998F42F12FB170015442A /* FirebaseMessaging in Frameworks */,
+				EAA998F22F12FB100015442A /* FirebaseCore in Frameworks */,
+				EAA998F02F12FAB30015442A /* FirebaseFunctions in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -107,6 +124,7 @@
 		06A6C0F72E9CC61C00B9DD23 = {
 			isa = PBXGroup;
 			children = (
+				EAA997BE2F12F97C0015442A /* Info.plist */,
 				EAB2F7D22EBEFEA100AC22D1 /* proactivityWidgetExtension.entitlements */,
 				06A6C1022E9CC61C00B9DD23 /* proactivity */,
 				EAB2F6C22EBEF53900AC22D1 /* proactivityWidget */,
@@ -156,6 +174,9 @@
 			);
 			name = Proactivity;
 			packageProductDependencies = (
+				EAA998EF2F12FAB30015442A /* FirebaseFunctions */,
+				EAA998F12F12FB100015442A /* FirebaseCore */,
+				EAA998F32F12FB170015442A /* FirebaseMessaging */,
 			);
 			productName = proactivity;
 			productReference = 06A6C1002E9CC61C00B9DD23 /* Proactivity.app */;
@@ -210,6 +231,9 @@
 			);
 			mainGroup = 06A6C0F72E9CC61C00B9DD23;
 			minimizedProjectReferenceProxies = 1;
+			packageReferences = (
+				EA6AC84F2F12E8C00027767C /* XCRemoteSwiftPackageReference "firebase-ios-sdk" */,
+			);
 			preferredProjectObjectVersion = 77;
 			productRefGroup = 06A6C1012E9CC61C00B9DD23 /* Products */;
 			projectDirPath = "";
@@ -398,6 +422,7 @@
 				DEVELOPMENT_TEAM = 93DW82UM64;
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = proactivity/Info.plist;
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
@@ -408,7 +433,7 @@
 					"@executable_path/Frameworks",
 				);
 				MARKETING_VERSION = 1.0;
-				PRODUCT_BUNDLE_IDENTIFIER = eralaboratories.proactivity;
+				PRODUCT_BUNDLE_IDENTIFIER = io.proactivity.app;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				STRING_CATALOG_GENERATE_SYMBOLS = YES;
 				SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor;
@@ -430,6 +455,7 @@
 				DEVELOPMENT_TEAM = 93DW82UM64;
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = proactivity/Info.plist;
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
@@ -440,7 +466,7 @@
 					"@executable_path/Frameworks",
 				);
 				MARKETING_VERSION = 1.0;
-				PRODUCT_BUNDLE_IDENTIFIER = eralaboratories.proactivity;
+				PRODUCT_BUNDLE_IDENTIFIER = io.proactivity.app;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				STRING_CATALOG_GENERATE_SYMBOLS = YES;
 				SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor;
@@ -471,7 +497,7 @@
 					"@executable_path/../../Frameworks",
 				);
 				MARKETING_VERSION = 1.0;
-				PRODUCT_BUNDLE_IDENTIFIER = eralaboratories.proactivity.proactivityWidget;
+				PRODUCT_BUNDLE_IDENTIFIER = io.proactivity.app.widget;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SKIP_INSTALL = YES;
 				STRING_CATALOG_GENERATE_SYMBOLS = YES;
@@ -503,7 +529,7 @@
 					"@executable_path/../../Frameworks",
 				);
 				MARKETING_VERSION = 1.0;
-				PRODUCT_BUNDLE_IDENTIFIER = eralaboratories.proactivity.proactivityWidget;
+				PRODUCT_BUNDLE_IDENTIFIER = io.proactivity.app.widget;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SKIP_INSTALL = YES;
 				STRING_CATALOG_GENERATE_SYMBOLS = YES;
@@ -546,6 +572,35 @@
 			defaultConfigurationName = Release;
 		};
 /* End XCConfigurationList section */
+
+/* Begin XCRemoteSwiftPackageReference section */
+		EA6AC84F2F12E8C00027767C /* XCRemoteSwiftPackageReference "firebase-ios-sdk" */ = {
+			isa = XCRemoteSwiftPackageReference;
+			repositoryURL = "https://github.com/firebase/firebase-ios-sdk";
+			requirement = {
+				kind = upToNextMajorVersion;
+				minimumVersion = 12.7.0;
+			};
+		};
+/* End XCRemoteSwiftPackageReference section */
+
+/* Begin XCSwiftPackageProductDependency section */
+		EAA998EF2F12FAB30015442A /* FirebaseFunctions */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = EA6AC84F2F12E8C00027767C /* XCRemoteSwiftPackageReference "firebase-ios-sdk" */;
+			productName = FirebaseFunctions;
+		};
+		EAA998F12F12FB100015442A /* FirebaseCore */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = EA6AC84F2F12E8C00027767C /* XCRemoteSwiftPackageReference "firebase-ios-sdk" */;
+			productName = FirebaseCore;
+		};
+		EAA998F32F12FB170015442A /* FirebaseMessaging */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = EA6AC84F2F12E8C00027767C /* XCRemoteSwiftPackageReference "firebase-ios-sdk" */;
+			productName = FirebaseMessaging;
+		};
+/* End XCSwiftPackageProductDependency section */
 	};
 	rootObject = 06A6C0F82E9CC61C00B9DD23 /* Project object */;
 }

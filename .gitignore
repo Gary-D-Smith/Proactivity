@@ -224,3 +224,53 @@ xcuserdata/
 # API Keys
 #
 proactivity/APIKeys.swift
+functions/.env.proactivity-9c675
+
+####
+# Firebase Functions
+#
+functions/node_modules/
+functions/lib/
+functions/.env
+functions/.env.*
+functions/*.log
+
+####
+# Firebase
+#
+.firebase/
+firebase-debug.log
+firebase-debug.*.log
+firestore-debug.log
+ui-debug.log
+pubsub-debug.log
+*.local
+
+####
+# Firebase credentials (keep these secret!)
+#
+**/GoogleService-Info.plist
+**/google-services.json
+firebase-adminsdk*.json
+*-firebase-adminsdk-*.json
+
+####
+# Node.js
+#
+node_modules/
+npm-debug.log
+yarn-error.log
+.npm/
+.yarn/
+
+####
+# TypeScript
+#
+*.tsbuildinfo
+
+####
+# IDE
+#
+.idea/
+.vscode/
+*.sublime-*

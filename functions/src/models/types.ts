@@ -1,0 +1,124 @@
+/**
+ * Firestore data models for Proactivity app
+ */
+
+// Trigger configuration types
+export type TriggerType = "interval" | "time" | "weather";
+
+export interface IntervalTriggerConfig {
+  type: "interval";
+  intervalMinutes: number; // e.g., 1, 5, 15, 60
+}
+
+export interface TimeTriggerConfig {
+  type: "time";
+  cronExpression: string; // e.g., "0 7 * * *" for 7am daily
+  timezone: string; // e.g., "America/Los_Angeles"
+}
+
+export interface WeatherTriggerConfig {
+  type: "weather";
+  condition: "rain" | "snow" | "clear" | "cloudy" | "any_change";
+  location?: {
+    lat: number;
+    lng: number;
+  };
+}
+
+export type TriggerConfig =
+  | IntervalTriggerConfig
+  | TimeTriggerConfig
+  | WeatherTriggerConfig;
+
+// Experience definition stored in Firestore
+export interface FirestoreExperience {
+  experienceId: string;
+  title: string;
+  description: string;
+  emoji: string;
+  prompt: string;
+  triggerConfig: TriggerConfig;
+  outputSpec: {
+    style: string;
+    includeImages?: boolean;
+  };
+  createdAt: FirebaseFirestore.Timestamp;
+  updatedAt: FirebaseFirestore.Timestamp;
+}
+
+// User document in Firestore
+export interface FirestoreUser {
+  userId: string;
+  fcmToken: string | null;
+  enabledExperienceIds: string[];
+  timezone: string;
+  createdAt: FirebaseFirestore.Timestamp;
+  updatedAt: FirebaseFirestore.Timestamp;
+}
+
+// Result stored per user per experience
+export interface FirestoreUserResult {
+  experienceId: string;
+  experienceTitle: string;
+  experienceEmoji: string;
+  result: string;
+  imageUrl?: string;
+  generatedAt: FirebaseFirestore.Timestamp;
+  triggerType: TriggerType;
+}
+
+// Data sent to iOS app via Firestore sync
+export interface SyncableResult {
+  experienceId: string;
+  experienceTitle: string;
+  experienceEmoji: string;
+  result: string;
+  imageUrl?: string;
+  generatedAt: string; // ISO8601 string for JSON serialization
+}
+
+// FCM silent push payload
+export interface SilentPushPayload {
+  type: "new_result";
+  experienceId: string;
+  timestamp: string;
+}
+
+// Anthropic API types
+export interface AnthropicMessage {
+  role: "user" | "assistant";
+  content: string;
+}
+
+export interface AnthropicRequest {
+  model: string;
+  max_tokens: number;
+  messages: AnthropicMessage[];
+}
+
+export interface AnthropicResponse {
+  id: string;
+  type: string;
+  role: string;
+  content: Array<{
+    type: string;
+    text: string;
+  }>;
+  model: string;
+  stop_reason: string;
+  usage: {
+    input_tokens: number;
+    output_tokens: number;
+  };
+}
+
+// Trigger evaluation context
+export interface TriggerContext {
+  currentTime: Date;
+  lastRunTime?: Date;
+  weatherData?: {
+    condition: string;
+    temperature: number;
+    humidity: number;
+  };
+}
