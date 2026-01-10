@@ -38,7 +38,6 @@
 
 /* Begin PBXFileReference section */
 		06A6C1002E9CC61C00B9DD23 /* Proactivity.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Proactivity.app; sourceTree = BUILT_PRODUCTS_DIR; };
-		EA47AC562F10652B00023E83 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; name = Info.plist; path = Proactivity/Info.plist; sourceTree = "<group>"; };
 		EAB2F6BC2EBEF53900AC22D1 /* proactivityWidgetExtension.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = proactivityWidgetExtension.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 		EAB2F6BE2EBEF53900AC22D1 /* WidgetKit.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = WidgetKit.framework; path = System/Library/Frameworks/WidgetKit.framework; sourceTree = SDKROOT; };
 		EAB2F6C02EBEF53900AC22D1 /* SwiftUI.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = SwiftUI.framework; path = System/Library/Frameworks/SwiftUI.framework; sourceTree = SDKROOT; };
@@ -108,7 +107,6 @@
 		06A6C0F72E9CC61C00B9DD23 = {
 			isa = PBXGroup;
 			children = (
-				EA47AC562F10652B00023E83 /* Info.plist */,
 				EAB2F7D22EBEFEA100AC22D1 /* proactivityWidgetExtension.entitlements */,
 				06A6C1022E9CC61C00B9DD23 /* proactivity */,
 				EAB2F6C22EBEF53900AC22D1 /* proactivityWidget */,
@@ -400,7 +398,6 @@
 				DEVELOPMENT_TEAM = 93DW82UM64;
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
-				INFOPLIST_FILE = Proactivity/Info.plist;
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
@@ -433,7 +430,6 @@
 				DEVELOPMENT_TEAM = 93DW82UM64;
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
-				INFOPLIST_FILE = Proactivity/Info.plist;
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
