@@ -50,6 +50,7 @@ struct proactivityApp: App {
     // Services
     @State private var firebaseService: FirebaseService?
     @State private var pushNotificationService: PushNotificationService?
+    @State private var processingStateService: ProcessingStateService?
 
     var body: some Scene {
         WindowGroup {
@@ -58,8 +59,9 @@ struct proactivityApp: App {
                 .environment(UserService(modelContext: sharedModelContainer.mainContext))
                 .environment(FlowHistoryService(modelContext: sharedModelContainer.mainContext))
                 .environment(AnthropicService())
-                .environment(firebaseService)
-                .environment(pushNotificationService)
+                .environment(\.firebaseService, firebaseService)
+                .environment(\.pushNotificationService, pushNotificationService)
+                .environment(\.processingStateService, processingStateService)
                 .task {
                     await setupServices()
                 }
@@ -85,6 +87,10 @@ struct proactivityApp: App {
         push.configure(firebaseService: firebase)
         self.pushNotificationService = push
 
+        // Initialize processing state service for real-time Firestore updates
+        let processing = ProcessingStateService()
+        self.processingStateService = processing
+
         // Configure app delegate with services
         appDelegate.modelContext = context
         appDelegate.firebaseService = firebase
@@ -100,7 +106,25 @@ struct proactivityApp: App {
         let flowHistoryService = FlowHistoryService(modelContext: context)
         flowHistoryService.syncLatestExistingHistoryToWidget()
 
+        // Fetch latest results from Firebase on startup
+        if userService.currentUser != nil {
+            do {
+                _ = try await firebase.fetchLatestResults()
+            } catch {
+                print("Error fetching results on startup: \(error)")
+            }
+        }
+
         // Request push notification permission
         _ = await push.requestAuthorization()
+
+        // If we have a pending FCM token, register now that Firebase is configured
+        if let fcmToken = push.fcmToken {
+            do {
+                try await firebase.registerUser(fcmToken: fcmToken)
+            } catch {
+                print("Error registering user after setup: \(error)")
+            }
+        }
     }
 }

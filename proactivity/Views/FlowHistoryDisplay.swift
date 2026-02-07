@@ -91,8 +91,8 @@ struct FlowHistoryCard: View {
                 
                 Spacer()
                 
-                // Expand button
-                if outputMessage.components(separatedBy: .newlines).count > 4 {
+                // Expand button - show if text is long (either many lines or many characters)
+                if outputMessage.count > 200 || outputMessage.components(separatedBy: .newlines).count > 4 {
                     Button(action: {
                         withAnimation {
                             isExpanded.toggle()

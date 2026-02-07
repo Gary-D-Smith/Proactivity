@@ -1,6 +1,6 @@
 /**
  * FCM Push Notification Service
- * Sends silent push notifications to iOS devices
+ * Sends silent push notifications to iOS devices via FCM v1 API
  */
 
 import * as admin from "firebase-admin";

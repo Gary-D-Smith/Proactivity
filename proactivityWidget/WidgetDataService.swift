@@ -11,17 +11,17 @@ import Foundation
 /// This service is shared between the main app (writes data) and widget extension (reads data)
 class WidgetDataService {
     static let shared = WidgetDataService()
-    
+
     // App Group identifier - must match in both targets
     private let appGroupIdentifier = "group.io.proactivity.app"
     private let flowHistoryKey = "latestFlowHistory"
-    
+
     private var sharedUserDefaults: UserDefaults? {
         UserDefaults(suiteName: appGroupIdentifier)
     }
-    
+
     private init() {}
-    
+
     /// Sync the most recent flow history entry to shared storage (called by main app)
     func syncLatestFlowHistory(
         historyID: UUID,
@@ -32,11 +32,10 @@ class WidgetDataService {
         timeRun: Date
     ) {
         guard let sharedDefaults = sharedUserDefaults else {
-            print("⚠️ WidgetDataService: Failed to access App Group UserDefaults with identifier '\(appGroupIdentifier)'. Make sure App Groups are configured in both targets.")
+            print("⚠️ WidgetDataService: Failed to access App Group UserDefaults")
             return
         }
-        print("✅ WidgetDataService: Successfully accessed App Group UserDefaults")
-        
+
         let widgetData = FlowHistoryWidgetData(
             historyID: historyID,
             experienceID: experienceID,
@@ -45,39 +44,34 @@ class WidgetDataService {
             outputMessage: outputMessage,
             timeRun: timeRun
         )
-        
+
         do {
             let encoder = JSONEncoder()
             encoder.dateEncodingStrategy = .iso8601
             let data = try encoder.encode(widgetData)
             sharedDefaults.set(data, forKey: flowHistoryKey)
             sharedDefaults.synchronize()
-            print("✅ WidgetDataService: Successfully saved flow history to shared storage (data size: \(data.count) bytes)")
         } catch {
-            print("⚠️ WidgetDataService: Failed to encode flow history for widget: \(error)")
+            print("⚠️ WidgetDataService: Failed to encode flow history: \(error)")
         }
     }
-    
+
     /// Get the latest flow history from shared storage (called by widget extension)
     func getLatestFlowHistory() -> FlowHistoryWidgetData? {
         guard let sharedDefaults = sharedUserDefaults else {
-            print("⚠️ WidgetDataService: Failed to access App Group UserDefaults when reading. Make sure App Groups are configured.")
             return nil
         }
-        
+
         guard let data = sharedDefaults.data(forKey: flowHistoryKey) else {
-            print("📊 WidgetDataService: No flow history data found in shared storage")
             return nil
         }
-        
-        print("✅ WidgetDataService: Found flow history data in shared storage (size: \(data.count) bytes)")
-        
+
         do {
             let decoder = JSONDecoder()
             decoder.dateDecodingStrategy = .iso8601
             return try decoder.decode(FlowHistoryWidgetData.self, from: data)
         } catch {
-            print("⚠️ Failed to decode flow history from widget storage: \(error)")
+            print("⚠️ WidgetDataService: Failed to decode flow history: \(error)")
             return nil
         }
     }
@@ -92,4 +86,3 @@ struct FlowHistoryWidgetData: Codable {
     let outputMessage: String
     let timeRun: Date
 }
-

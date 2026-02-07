@@ -59,16 +59,81 @@ class UserService {
         currentUser?.isExperienceEnabled(experienceID) ?? false
     }
     
-    /// Toggle an experience's enabled state
+    /// Toggle an experience's enabled state (local only)
     func toggleExperience(_ experienceID: UUID) {
         guard let user = currentUser else { return }
-        
+
         user.toggleExperience(experienceID)
-        
+
         do {
             try modelContext.save()
         } catch {
             print("Failed to save user experience toggle: \(error)")
+        }
+    }
+
+    /// Toggle an experience's enabled state with Firebase sync and Cloud Tasks scheduling
+    /// Use this for interval/scheduled experiences that need server-side processing
+    func toggleExperienceWithSync(
+        _ experienceID: UUID,
+        experience: Experience?,
+        firebaseService: FirebaseService?,
+        pushService: PushNotificationService? = nil
+    ) async {
+        guard let user = currentUser else {
+            print("[UserService] toggleExperienceWithSync: No current user")
+            return
+        }
+
+        let wasEnabled = user.isExperienceEnabled(experienceID)
+        user.toggleExperience(experienceID)
+        let isNowEnabled = user.isExperienceEnabled(experienceID)
+
+        print("[UserService] Toggle experience \(experienceID.uuidString): \(wasEnabled) -> \(isNowEnabled)")
+        print("[UserService] Enabled IDs after toggle: \(user.enabledExperienceIDs.map { $0.uuidString })")
+
+        do {
+            try modelContext.save()
+
+            // Sync to Firebase
+            guard let firebase = firebaseService else {
+                print("[UserService] WARNING: firebaseService is nil, cannot sync to Firebase!")
+                return
+            }
+
+            // First ensure user is registered in Firebase (required before other operations)
+            // Use FCM token if available, or simulator placeholder
+            let fcmToken = pushService?.fcmToken ?? "simulator-token-\(user.userID.uuidString)"
+            try await firebase.registerUser(fcmToken: fcmToken)
+
+            // If enabling and experience is provided, sync the experience definition first
+            if isNowEnabled, let exp = experience {
+                try await firebase.syncExperience(exp)
+
+                // Schedule the trigger using Cloud Tasks
+                if let triggerSpec = try? JSONDecoder().decode(TriggerSpec.self, from: exp.triggerJSON),
+                   triggerSpec.type == "interval",
+                   let intervalMinutes = triggerSpec.intervalMinutes {
+                    print("[UserService] Scheduling Cloud Task for experience every \(intervalMinutes) minutes")
+                    try await firebase.scheduleExperienceTrigger(
+                        experienceId: experienceID.uuidString,
+                        intervalMinutes: intervalMinutes
+                    )
+                }
+            }
+
+            // If disabling, cancel any scheduled triggers
+            if !isNowEnabled {
+                print("[UserService] Cancelling Cloud Task for experience")
+                try await firebase.cancelExperienceTrigger(experienceId: experienceID.uuidString)
+            }
+
+            // Update enabled experiences list on server
+            print("[UserService] Syncing enabled experiences to Firebase: \(user.enabledExperienceIDs.map { $0.uuidString })")
+            try await firebase.updateEnabledExperiences(user.enabledExperienceIDs)
+            print("[UserService] Successfully synced enabled experiences to Firebase")
+        } catch {
+            print("[UserService] ERROR: Failed to save/sync user experience toggle: \(error)")
         }
     }
     

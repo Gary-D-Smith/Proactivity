@@ -46,18 +46,14 @@ final class PushNotificationService: NSObject {
             let center = UNUserNotificationCenter.current()
 
             // Request authorization for alerts, sounds, badges
-            // For silent push, we technically don't need user permission,
-            // but it's good practice to request for visible notifications too
             let granted = try await center.requestAuthorization(options: [.alert, .sound, .badge])
 
             // Update status
             let settings = await center.notificationSettings()
             self.authorizationStatus = settings.authorizationStatus
 
-            if granted {
-                // Register for remote notifications
-                await registerForRemoteNotifications()
-            }
+            // Register for remote notifications (needed for silent push even if denied)
+            await registerForRemoteNotifications()
 
             return granted
         } catch {
@@ -83,10 +79,6 @@ final class PushNotificationService: NSObject {
 
     /// Called when APNs registration succeeds
     func didRegisterForRemoteNotifications(deviceToken: Data) {
-        // Convert token to string for logging
-        let tokenString = deviceToken.map { String(format: "%02.2hhx", $0) }.joined()
-        print("APNs device token: \(tokenString)")
-
         // Pass to Firebase Messaging
         Messaging.messaging().apnsToken = deviceToken
     }
@@ -100,7 +92,6 @@ final class PushNotificationService: NSObject {
 
     /// Called when FCM token is received/updated
     func didReceiveFCMToken(_ token: String) {
-        print("FCM token received: \(token.prefix(20))...")
         self.fcmToken = token
 
         // Register with server
@@ -120,8 +111,6 @@ final class PushNotificationService: NSObject {
         userInfo: [AnyHashable: Any],
         completionHandler: @escaping (UIBackgroundFetchResult) -> Void
     ) {
-        print("Received silent push: \(userInfo)")
-
         // Check if this is our notification type
         guard let type = userInfo["type"] as? String, type == "new_result" else {
             completionHandler(.noData)
@@ -175,25 +164,7 @@ extension PushNotificationService: UNUserNotificationCenterDelegate {
         didReceive response: UNNotificationResponse,
         withCompletionHandler completionHandler: @escaping () -> Void
     ) {
-        let userInfo = response.notification.request.content.userInfo
-        print("User tapped notification: \(userInfo)")
-
-        // Handle navigation based on notification content
-        // Could deep link to specific experience result
-
+        // Handle navigation based on notification content if needed
         completionHandler()
     }
 }
-
-// MARK: - Firebase Messaging Delegate (uncomment when SDK added)
-/*
-extension PushNotificationService: MessagingDelegate {
-    nonisolated func messaging(_ messaging: Messaging, didReceiveRegistrationToken fcmToken: String?) {
-        guard let token = fcmToken else { return }
-
-        Task { @MainActor in
-            self.didReceiveFCMToken(token)
-        }
-    }
-}
-*/

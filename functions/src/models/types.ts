@@ -56,6 +56,9 @@ export interface FirestoreUser {
   updatedAt: FirebaseFirestore.Timestamp;
 }
 
+// Processing state for experience execution
+export type ProcessingState = "idle" | "processing" | "completed" | "failed";
+
 // Result stored per user per experience
 export interface FirestoreUserResult {
   experienceId: string;
@@ -65,6 +68,10 @@ export interface FirestoreUserResult {
   imageUrl?: string;
   generatedAt: FirebaseFirestore.Timestamp;
   triggerType: TriggerType;
+  // Processing state visibility
+  processingState: ProcessingState;
+  processingStartedAt?: FirebaseFirestore.Timestamp;
+  error?: string;
 }
 
 // Data sent to iOS app via Firestore sync

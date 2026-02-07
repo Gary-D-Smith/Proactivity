@@ -26,7 +26,7 @@ interface UserExperienceState {
  * Main processor function - called by the scheduled Cloud Function
  */
 export async function processAllTriggers(): Promise<void> {
-  console.log("Starting trigger processing...");
+  console.log("Starting trigger processing v2...");
 
   const startTime = Date.now();
 
@@ -75,7 +75,10 @@ async function processUserTriggers(
   user: FirestoreUser,
   experiencesMap: Map<string, FirestoreExperience>
 ): Promise<void> {
+  console.log(`Processing user ${userId}, enabledExperienceIds: ${JSON.stringify(user.enabledExperienceIds)}`);
+
   if (!user.enabledExperienceIds || user.enabledExperienceIds.length === 0) {
+    console.log(`User ${userId} has no enabled experiences, skipping`);
     return;
   }
 
@@ -153,7 +156,7 @@ async function processUserTriggers(
 }
 
 /**
- * Execute an experience - call AI and store result
+ * Execute an experience - call AI and store result with processing state visibility
  */
 async function executeExperience(
   userId: string,
@@ -162,7 +165,28 @@ async function executeExperience(
 ): Promise<void> {
   console.log(`Executing experience: ${experience.title} for user: ${userId}`);
 
+  const resultRef = getDb()
+    .collection("userResults")
+    .doc(userId)
+    .collection("latest")
+    .doc(experience.experienceId);
+
   try {
+    // Set processing state BEFORE calling AI (for real-time UI visibility)
+    await resultRef.set(
+      {
+        experienceId: experience.experienceId,
+        experienceTitle: experience.title,
+        experienceEmoji: experience.emoji,
+        processingState: "processing",
+        processingStartedAt: FieldValue.serverTimestamp(),
+        triggerType: experience.triggerConfig.type,
+      },
+      { merge: true }
+    );
+
+    console.log(`Processing state set for experience: ${experience.title}`);
+
     // Call Anthropic API
     const result = await anthropicService.createTriggeredCompletion(
       experience.prompt,
@@ -175,7 +199,7 @@ async function executeExperience(
       }
     );
 
-    // Store the result
+    // Store the completed result
     const userResult: FirestoreUserResult = {
       experienceId: experience.experienceId,
       experienceTitle: experience.title,
@@ -183,20 +207,24 @@ async function executeExperience(
       result,
       generatedAt: admin.firestore.Timestamp.now(),
       triggerType: experience.triggerConfig.type,
+      processingState: "completed",
     };
 
-    // Store in user's latest results
-    await getDb()
-      .collection("userResults")
-      .doc(userId)
-      .collection("latest")
-      .doc(experience.experienceId)
-      .set(userResult);
+    await resultRef.set(userResult);
 
     console.log(
       `Result stored for experience: ${experience.title}, user: ${userId}`
     );
   } catch (error) {
+    // Store error state so UI can show failure
+    await resultRef.set(
+      {
+        processingState: "failed",
+        error: error instanceof Error ? error.message : "Unknown error",
+      },
+      { merge: true }
+    );
+
     console.error(
       `Error executing experience ${experience.experienceId}:`,
       error

@@ -10,10 +10,13 @@ import SwiftData
 
 struct ProfileView: View {
     @Environment(UserService.self) var userService
+    @Environment(\.firebaseService) private var firebaseService
+    @Environment(\.pushNotificationService) private var pushNotificationService
     @State private var isEditing = false
     @State private var editingFirstName = ""
     @State private var editingLastName = ""
     @State private var editingPhoneNumber = ""
+    @State private var firebaseStatusMessage: String?
     
     var body: some View {
         NavigationStack {
@@ -106,6 +109,21 @@ struct ProfileView: View {
                     }
                 }
                 .padding(.horizontal, 20)
+
+                VStack(spacing: 10) {
+                    Button("Re-register with Firebase") {
+                        Task { await reregisterFirebaseUser() }
+                    }
+                    .buttonStyle(.borderedProminent)
+
+                    if let message = firebaseStatusMessage {
+                        Text(message)
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
+                            .multilineTextAlignment(.center)
+                            .padding(.horizontal, 20)
+                    }
+                }
                 
                 Spacer()
             }
@@ -166,6 +184,26 @@ struct ProfileView: View {
         editingFirstName = ""
         editingLastName = ""
         editingPhoneNumber = ""
+    }
+
+    @MainActor
+    private func reregisterFirebaseUser() async {
+        guard let firebaseService else {
+            firebaseStatusMessage = "Firebase service not ready."
+            return
+        }
+
+        guard let token = pushNotificationService?.fcmToken else {
+            firebaseStatusMessage = "No FCM token yet. Try again after push permission is granted."
+            return
+        }
+
+        do {
+            try await firebaseService.registerUser(fcmToken: token)
+            firebaseStatusMessage = "Firebase user re-registered."
+        } catch {
+            firebaseStatusMessage = "Failed to re-register: \(error.localizedDescription)"
+        }
     }
 }
 

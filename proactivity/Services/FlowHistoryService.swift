@@ -23,12 +23,9 @@ class FlowHistoryService {
     /// Call this on app launch to ensure widget has data if history already exists
     func syncLatestExistingHistoryToWidget() {
         let allHistory = getAllHistory()
-        print("📊 Widget sync: Found \(allHistory.count) flow history entries")
         guard let latestHistory = allHistory.first else {
-            print("📊 Widget sync: No flow history exists, nothing to sync")
             return
         }
-        print("📊 Widget sync: Syncing latest entry (ID: \(latestHistory.historyID))")
         syncLatestToWidget(latestHistory)
     }
     
@@ -61,7 +58,6 @@ class FlowHistoryService {
         message = cleanMarkdown(message)
         
         // Sync to widget
-        print("📊 Widget sync: Syncing to widget - Experience: \(experience.title), Message length: \(message.count)")
         WidgetDataService.shared.syncLatestFlowHistory(
             historyID: history.historyID,
             experienceID: history.experienceID,
@@ -70,11 +66,9 @@ class FlowHistoryService {
             outputMessage: message,
             timeRun: history.timeRun
         )
-        print("✅ Widget sync: Successfully synced to widget")
-        
+
         // Reload widget timeline to show updated data
         WidgetCenter.shared.reloadTimelines(ofKind: "proactivityWidget")
-        print("✅ Widget sync: Requested widget timeline reload")
     }
     
     private func cleanMarkdown(_ text: String) -> String {

@@ -25,7 +25,7 @@ final class FirebaseService {
         let experienceEmoji: String
         let result: String
         let imageUrl: String?
-        let generatedAt: String
+        let generatedAt: String?
     }
 
     init(modelContext: ModelContext) {
@@ -37,7 +37,6 @@ final class FirebaseService {
     /// Configure Firebase with the current user
     func configure(userId: String) {
         self.userId = userId
-        print("FirebaseService configured for user: \(userId)")
     }
 
     // MARK: - User Registration
@@ -56,15 +55,11 @@ final class FirebaseService {
         ]
 
         do {
-            let result = try await functions.httpsCallable("registerUser").call(data)
-            print("User registered successfully: \(result.data)")
+            _ = try await functions.httpsCallable("registerUser").call(data)
         } catch {
             print("Error registering user: \(error)")
             throw error
         }
-
-        print("registerUser called - Firebase SDK not yet configured")
-        print("Would register: userId=\(userId), token=\(fcmToken.prefix(20))...")
     }
 
     // MARK: - Experience Sync
@@ -90,24 +85,24 @@ final class FirebaseService {
         ]
 
         do {
-            let result = try await functions.httpsCallable("syncExperience").call(data)
-            print("Experience synced: \(result.data)")
+            _ = try await functions.httpsCallable("syncExperience").call(data)
         } catch {
             print("Error syncing experience: \(error)")
             throw error
         }
-
-        print("syncExperience called - Firebase SDK not yet configured")
-        print("Would sync: \(experience.title)")
     }
 
     /// Update enabled experiences on server
     func updateEnabledExperiences(_ experienceIds: [UUID]) async throws {
         guard let userId = userId else {
+            print("[FirebaseService] ERROR: userId not configured, cannot update enabled experiences")
             throw FirebaseServiceError.notConfigured
         }
 
         let idStrings = experienceIds.map { $0.uuidString }
+
+        print("[FirebaseService] Calling updateEnabledExperiences for user \(userId)")
+        print("[FirebaseService] Experience IDs: \(idStrings)")
 
         let functions = Functions.functions()
         let data: [String: Any] = [
@@ -116,15 +111,65 @@ final class FirebaseService {
         ]
 
         do {
-            let result = try await functions.httpsCallable("updateEnabledExperiences").call(data)
-            print("Enabled experiences updated: \(result.data)")
+            _ = try await functions.httpsCallable("updateEnabledExperiences").call(data)
+            print("[FirebaseService] Successfully updated enabled experiences on server")
         } catch {
-            print("Error updating enabled experiences: \(error)")
+            print("[FirebaseService] ERROR updating enabled experiences: \(error)")
             throw error
         }
+    }
 
-        print("updateEnabledExperiences called - Firebase SDK not yet configured")
-        print("Would update: \(idStrings.count) experiences")
+    // MARK: - Trigger Scheduling (Cloud Tasks)
+
+    /// Schedule an experience trigger using Cloud Tasks
+    /// Called when user enables a scheduled/interval experience
+    func scheduleExperienceTrigger(experienceId: String, intervalMinutes: Int) async throws {
+        guard let userId = userId else {
+            print("[FirebaseService] ERROR: userId not configured, cannot schedule trigger")
+            throw FirebaseServiceError.notConfigured
+        }
+
+        print("[FirebaseService] Scheduling trigger for experience \(experienceId) every \(intervalMinutes) minutes")
+
+        let functions = Functions.functions()
+        let data: [String: Any] = [
+            "userId": userId,
+            "experienceId": experienceId,
+            "intervalMinutes": intervalMinutes
+        ]
+
+        do {
+            _ = try await functions.httpsCallable("scheduleExperienceTrigger").call(data)
+            print("[FirebaseService] Successfully scheduled experience trigger")
+        } catch {
+            print("[FirebaseService] ERROR scheduling experience trigger: \(error)")
+            throw error
+        }
+    }
+
+    /// Cancel a scheduled experience trigger
+    /// Called when user disables a scheduled/interval experience
+    func cancelExperienceTrigger(experienceId: String) async throws {
+        guard let userId = userId else {
+            print("[FirebaseService] ERROR: userId not configured, cannot cancel trigger")
+            throw FirebaseServiceError.notConfigured
+        }
+
+        print("[FirebaseService] Cancelling trigger for experience \(experienceId)")
+
+        let functions = Functions.functions()
+        let data: [String: Any] = [
+            "userId": userId,
+            "experienceId": experienceId
+        ]
+
+        do {
+            _ = try await functions.httpsCallable("cancelExperienceTrigger").call(data)
+            print("[FirebaseService] Successfully cancelled experience trigger")
+        } catch {
+            print("[FirebaseService] ERROR cancelling experience trigger: \(error)")
+            throw error
+        }
     }
 
     // MARK: - Fetch Results
@@ -170,12 +215,40 @@ final class FirebaseService {
     /// Save server results to local SwiftData and sync to widget
     private func saveResultsToLocalDatabase(_ results: [ServerResult]) async {
         let flowHistoryService = FlowHistoryService(modelContext: modelContext)
+        var newEntriesCreated = 0
 
         for result in results {
             guard let experienceId = UUID(uuidString: result.experienceId) else { continue }
-
-            // Check if we need to get userId
             guard let userId = userId, let userUUID = UUID(uuidString: userId) else { continue }
+
+            // Parse the generatedAt timestamp from the server
+            let resultTimestamp: Date
+            if let generatedAt = result.generatedAt {
+                // Try ISO8601 format
+                let formatter = ISO8601DateFormatter()
+                formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+                if let date = formatter.date(from: generatedAt) {
+                    resultTimestamp = date
+                } else {
+                    // Try without fractional seconds
+                    formatter.formatOptions = [.withInternetDateTime]
+                    resultTimestamp = formatter.date(from: generatedAt) ?? Date()
+                }
+            } else {
+                resultTimestamp = Date()
+            }
+
+            // Check if we already have this result (same experience, same or newer timestamp)
+            let existingHistory = flowHistoryService.getHistoryForUserAndExperience(
+                userID: userUUID,
+                experienceID: experienceId
+            )
+
+            // Skip if we already have an entry at or after this timestamp
+            if let latestEntry = existingHistory.first,
+               latestEntry.timeRun >= resultTimestamp {
+                continue
+            }
 
             // Create BasicOutput format matching existing app
             let output = BasicOutput(style: "basic", message: result.result)
@@ -185,13 +258,17 @@ final class FirebaseService {
                     experienceID: experienceId,
                     userID: userUUID,
                     title: result.experienceTitle,
-                    outputData: outputData
+                    outputData: outputData,
+                    timeRun: resultTimestamp
                 )
+                newEntriesCreated += 1
             }
         }
 
-        // Sync to widget
-        flowHistoryService.syncLatestExistingHistoryToWidget()
+        if newEntriesCreated > 0 {
+            // Sync to widget only if we added new entries
+            flowHistoryService.syncLatestExistingHistoryToWidget()
+        }
     }
 
     // MARK: - Helper Methods
@@ -199,12 +276,16 @@ final class FirebaseService {
     private func convertTriggerSpec(_ spec: TriggerSpec) -> [String: Any] {
         var config: [String: Any] = ["type": spec.type]
 
-        if spec.type == "interval", let _ = spec.time {
-            // Parse interval from time string if present
-            config["intervalMinutes"] = 1 // Default to 1 minute
-        } else if spec.type == "time", let time = spec.time {
-            config["cronExpression"] = time
-            config["timezone"] = TimeZone.current.identifier
+        switch spec.type {
+        case "interval":
+            config["intervalMinutes"] = spec.intervalMinutes ?? 1
+        case "time":
+            if let time = spec.time {
+                config["cronExpression"] = time
+                config["timezone"] = TimeZone.current.identifier
+            }
+        default:
+            break // "button" type needs no additional config
         }
 
         return config

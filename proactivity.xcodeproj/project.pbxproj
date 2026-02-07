@@ -10,6 +10,7 @@
 		EAA998F02F12FAB30015442A /* FirebaseFunctions in Frameworks */ = {isa = PBXBuildFile; productRef = EAA998EF2F12FAB30015442A /* FirebaseFunctions */; };
 		EAA998F22F12FB100015442A /* FirebaseCore in Frameworks */ = {isa = PBXBuildFile; productRef = EAA998F12F12FB100015442A /* FirebaseCore */; };
 		EAA998F42F12FB170015442A /* FirebaseMessaging in Frameworks */ = {isa = PBXBuildFile; productRef = EAA998F32F12FB170015442A /* FirebaseMessaging */; };
+		EAA998F62F12FB200015442A /* FirebaseFirestore in Frameworks */ = {isa = PBXBuildFile; productRef = EAA998F52F12FB200015442A /* FirebaseFirestore */; };
 		EAB2F6BF2EBEF53900AC22D1 /* WidgetKit.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = EAB2F6BE2EBEF53900AC22D1 /* WidgetKit.framework */; };
 		EAB2F6C12EBEF53900AC22D1 /* SwiftUI.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = EAB2F6C02EBEF53900AC22D1 /* SwiftUI.framework */; };
 		EAB2F6D22EBEF53A00AC22D1 /* proactivityWidgetExtension.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = EAB2F6BC2EBEF53900AC22D1 /* proactivityWidgetExtension.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
@@ -106,6 +107,7 @@
 				EAA998F42F12FB170015442A /* FirebaseMessaging in Frameworks */,
 				EAA998F22F12FB100015442A /* FirebaseCore in Frameworks */,
 				EAA998F02F12FAB30015442A /* FirebaseFunctions in Frameworks */,
+				EAA998F62F12FB200015442A /* FirebaseFirestore in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -177,6 +179,7 @@
 				EAA998EF2F12FAB30015442A /* FirebaseFunctions */,
 				EAA998F12F12FB100015442A /* FirebaseCore */,
 				EAA998F32F12FB170015442A /* FirebaseMessaging */,
+				EAA998F52F12FB200015442A /* FirebaseFirestore */,
 			);
 			productName = proactivity;
 			productReference = 06A6C1002E9CC61C00B9DD23 /* Proactivity.app */;
@@ -599,6 +602,11 @@
 			isa = XCSwiftPackageProductDependency;
 			package = EA6AC84F2F12E8C00027767C /* XCRemoteSwiftPackageReference "firebase-ios-sdk" */;
 			productName = FirebaseMessaging;
+		};
+		EAA998F52F12FB200015442A /* FirebaseFirestore */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = EA6AC84F2F12E8C00027767C /* XCRemoteSwiftPackageReference "firebase-ios-sdk" */;
+			productName = FirebaseFirestore;
 		};
 /* End XCSwiftPackageProductDependency section */
 	};
