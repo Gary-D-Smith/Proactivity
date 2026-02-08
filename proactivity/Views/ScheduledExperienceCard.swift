@@ -12,6 +12,7 @@ struct ScheduledExperienceCard: View {
     let processingInfo: ExperienceProcessingInfo?
     let isEnabled: Bool
     let onToggle: () -> Void
+    let onRunNow: () -> Void
 
     private var intervalMinutes: Int? {
         guard let triggerSpec = try? JSONDecoder().decode(TriggerSpec.self, from: experience.triggerJSON) else {
@@ -37,6 +38,10 @@ struct ScheduledExperienceCard: View {
 
     private var processingState: ProcessingState {
         processingInfo?.state ?? .idle
+    }
+
+    private var canRunNow: Bool {
+        isEnabled && processingState != .processing
     }
 
     var body: some View {
@@ -113,6 +118,20 @@ struct ScheduledExperienceCard: View {
                 }
 
                 Spacer()
+            }
+
+            HStack {
+                Spacer()
+                Button(action: onRunNow) {
+                    Text(processingState == .processing ? "Running..." : "Run now")
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(.white)
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 8)
+                        .background(canRunNow ? Color.black : Color.gray, in: RoundedRectangle(cornerRadius: 8))
+                }
+                .buttonStyle(.plain)
+                .disabled(!canRunNow)
             }
 
             // Show last result preview if available

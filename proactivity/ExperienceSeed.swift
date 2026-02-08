@@ -19,7 +19,15 @@ struct TriggerSpec: Codable {
         self.intervalMinutes = intervalMinutes
     }
 }
-struct FlowSpec: Codable { let prompt: String }
+struct FlowSpec: Codable {
+    let prompt: String
+    let contextDependencies: [String]?
+
+    init(prompt: String, contextDependencies: [String]? = nil) {
+        self.prompt = prompt
+        self.contextDependencies = contextDependencies
+    }
+}
 struct OutputSpec: Codable { let theme: String; let widget: String? }
 struct ExampleSpec: Codable { let title: String; let body: String; let image: String? }
 
@@ -45,8 +53,10 @@ func seedDefaultExperiences(context: ModelContext) {
     ]
 
     // Interval-triggered experiences (runs automatically on Firebase schedule)
-    let intervalExperiences: [(title: String, descrip: String, img: String, prompt: String, theme: String, widget: String?, intervalMinutes: Int)] = [
-        ("Quick Update", "A motivational thought delivered every minute (for testing).", "⚡", "Give me a one-sentence motivational thought for right now. Be creative and inspiring.", "vibrant", nil, 1)
+    let intervalExperiences: [(title: String, descrip: String, img: String, prompt: String, theme: String, widget: String?, intervalMinutes: Int, contextDependencies: [String]?)] = [
+        ("Quick Update", "A motivational thought delivered every minute (for testing).", "⚡", "Give me a one-sentence motivational thought for right now. Be creative and inspiring.", "vibrant", nil, 1, nil),
+        ("Local Gem", "Discover a hidden gem near you, recommended based on your current location.", "💎", "Based on the user's current location coordinates, recommend one specific interesting local place they should visit. This could be a cafe, park, bookshop, viewpoint, gallery, or any unique spot. Include the place name, what makes it special, a brief description of the vibe, and roughly how far it might be from the user. Keep it to 3-4 sentences. Be specific and creative — avoid generic chain restaurants.", "vibrant", "card", 30, ["location", "time"]),
+        ("Weather Poem", "A short poem inspired by the weather outside right now.", "🌦️", "Write a short, evocative poem (4-8 lines) inspired by the current weather conditions at the user's location. Weave in the temperature, the time of day, and the atmospheric mood. Make it feel personal and present-tense, as if the reader is standing outside right now experiencing this weather. Do not title the poem.", "dark", nil, 30, ["weather", "time"])
     ]
     
     do {
@@ -84,7 +94,7 @@ func seedDefaultExperiences(context: ModelContext) {
                 descrip: intervalExp.descrip,
                 img: intervalExp.img,
                 triggerJSON: Data.from(TriggerSpec(type: "interval", intervalMinutes: intervalExp.intervalMinutes)),
-                flowJSON: Data.from(FlowSpec(prompt: intervalExp.prompt)),
+                flowJSON: Data.from(FlowSpec(prompt: intervalExp.prompt, contextDependencies: intervalExp.contextDependencies)),
                 creator_ID: UUID(),
                 outputSpecsJSON: Data.from(OutputSpec(theme: intervalExp.theme, widget: intervalExp.widget)),
                 exampleJSON: Data.from(ExampleSpec(title: "\(intervalExp.title) Result", body: intervalExp.descrip, image: nil))

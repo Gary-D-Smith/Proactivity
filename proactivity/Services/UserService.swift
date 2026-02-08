@@ -7,6 +7,7 @@
 
 import Foundation
 import SwiftData
+import WidgetKit
 
 @Observable
 @MainActor
@@ -132,6 +133,16 @@ class UserService {
             print("[UserService] Syncing enabled experiences to Firebase: \(user.enabledExperienceIDs.map { $0.uuidString })")
             try await firebase.updateEnabledExperiences(user.enabledExperienceIDs)
             print("[UserService] Successfully synced enabled experiences to Firebase")
+
+            // Re-sync widget experience picker with updated enabled list
+            if let allExperiences = try? modelContext.fetch(FetchDescriptor<Experience>()) {
+                let enabledIDs = user.enabledExperienceIDs
+                let widgetExperiences = allExperiences
+                    .filter { enabledIDs.contains($0.experience_ID) }
+                    .map { WidgetExperienceInfo(id: $0.experience_ID, title: $0.title, emoji: $0.img) }
+                WidgetDataService.shared.syncAvailableExperiences(widgetExperiences)
+                WidgetCenter.shared.reloadTimelines(ofKind: "proactivityWidget")
+            }
         } catch {
             print("[UserService] ERROR: Failed to save/sync user experience toggle: \(error)")
         }

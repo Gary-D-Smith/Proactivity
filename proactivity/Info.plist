@@ -8,5 +8,7 @@
 	</array>
 	<key>FirebaseAppDelegateProxyEnabled</key>
 	<false/>
+	<key>NSLocationWhenInUseUsageDescription</key>
+	<string>Proactivity uses your location to personalize experiences like local recommendations and weather-based content.</string>
 </dict>
 </plist>

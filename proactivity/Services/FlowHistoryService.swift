@@ -23,10 +23,27 @@ class FlowHistoryService {
     /// Call this on app launch to ensure widget has data if history already exists
     func syncLatestExistingHistoryToWidget() {
         let allHistory = getAllHistory()
-        guard let latestHistory = allHistory.first else {
+        guard !allHistory.isEmpty else {
             return
         }
-        syncLatestToWidget(latestHistory)
+
+        // Keep global fallback in sync with the newest entry.
+        if let latestHistory = allHistory.first {
+            syncLatestToWidget(latestHistory)
+        }
+
+        // Backfill per-experience widget data so selecting an older experience
+        // doesn't incorrectly fall back to whatever was most recently run.
+        var latestByExperience: [UUID: FlowHistory] = [:]
+        for history in allHistory {
+            if latestByExperience[history.experienceID] == nil {
+                latestByExperience[history.experienceID] = history
+            }
+        }
+
+        for history in latestByExperience.values {
+            syncForSelectedExperience(history)
+        }
     }
     
     /// Sync the most recent flow history entry to widget storage
@@ -57,8 +74,7 @@ class FlowHistoryService {
         // Clean markdown (same as FlowHistoryDisplay)
         message = cleanMarkdown(message)
         
-        // Sync to widget
-        WidgetDataService.shared.syncLatestFlowHistory(
+        let widgetData = FlowHistoryWidgetData(
             historyID: history.historyID,
             experienceID: history.experienceID,
             experienceTitle: experience.title,
@@ -67,8 +83,54 @@ class FlowHistoryService {
             timeRun: history.timeRun
         )
 
+        // Sync to widget (global latest + per-experience)
+        WidgetDataService.shared.syncLatestFlowHistory(
+            historyID: widgetData.historyID,
+            experienceID: widgetData.experienceID,
+            experienceTitle: widgetData.experienceTitle,
+            experienceEmoji: widgetData.experienceEmoji,
+            outputMessage: widgetData.outputMessage,
+            timeRun: widgetData.timeRun
+        )
+        WidgetDataService.shared.syncFlowHistoryForExperience(widgetData)
+
         // Reload widget timeline to show updated data
         WidgetCenter.shared.reloadTimelines(ofKind: "proactivityWidget")
+    }
+
+    /// Sync a single history entry only to its per-experience widget slot.
+    private func syncForSelectedExperience(_ history: FlowHistory) {
+        let experienceID = history.experienceID
+        let experienceDescriptor = FetchDescriptor<Experience>(
+            predicate: #Predicate { $0.experience_ID == experienceID }
+        )
+
+        guard let experience = try? modelContext.fetch(experienceDescriptor).first else {
+            return
+        }
+
+        var message: String
+        if let outputString = history.getOutputAsString() {
+            if let basicOutput = try? history.getOutputAsJSON(BasicOutput.self) {
+                message = basicOutput.message
+            } else {
+                message = outputString
+            }
+        } else {
+            message = "No output available"
+        }
+
+        message = cleanMarkdown(message)
+
+        let widgetData = FlowHistoryWidgetData(
+            historyID: history.historyID,
+            experienceID: history.experienceID,
+            experienceTitle: experience.title,
+            experienceEmoji: experience.img,
+            outputMessage: message,
+            timeRun: history.timeRun
+        )
+        WidgetDataService.shared.syncFlowHistoryForExperience(widgetData)
     }
     
     private func cleanMarkdown(_ text: String) -> String {

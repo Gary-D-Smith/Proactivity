@@ -74,6 +74,15 @@ final class FirebaseService {
         // Convert to server format
         let triggerConfig = convertTriggerSpec(triggerData)
 
+        // Decode contextDependencies from flowJSON
+        let contextDeps: [String]
+        if let flowSpec = try? JSONDecoder().decode(FlowSpec.self, from: experience.flowJSON),
+           let deps = flowSpec.contextDependencies {
+            contextDeps = deps
+        } else {
+            contextDeps = []
+        }
+
         let functions = Functions.functions()
         let data: [String: Any] = [
             "experienceId": experience.experience_ID.uuidString,
@@ -81,7 +90,8 @@ final class FirebaseService {
             "description": experience.descrip,
             "emoji": experience.img,
             "prompt": decodeFlowPrompt(experience.flowJSON),
-            "triggerConfig": triggerConfig
+            "triggerConfig": triggerConfig,
+            "contextDependencies": contextDeps
         ]
 
         do {
@@ -168,6 +178,31 @@ final class FirebaseService {
             print("[FirebaseService] Successfully cancelled experience trigger")
         } catch {
             print("[FirebaseService] ERROR cancelling experience trigger: \(error)")
+            throw error
+        }
+    }
+
+    /// Run an enabled experience immediately (server-side)
+    /// Uses the same backend execution path as scheduled runs.
+    func runExperienceNow(experienceId: String) async throws {
+        guard let userId = userId else {
+            print("[FirebaseService] ERROR: userId not configured, cannot run experience now")
+            throw FirebaseServiceError.notConfigured
+        }
+
+        print("[FirebaseService] Running experience now: \(experienceId)")
+
+        let functions = Functions.functions()
+        let data: [String: Any] = [
+            "userId": userId,
+            "experienceId": experienceId
+        ]
+
+        do {
+            _ = try await functions.httpsCallable("runExperienceNow").call(data)
+            print("[FirebaseService] Successfully triggered immediate run")
+        } catch {
+            print("[FirebaseService] ERROR running experience now: \(error)")
             throw error
         }
     }

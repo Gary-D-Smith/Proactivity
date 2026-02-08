@@ -7,6 +7,7 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		EA7FDCCF2F392E96009DE8DC /* CoreLocation.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = EA7FDCCD2F392E6F009DE8DC /* CoreLocation.framework */; };
 		EAA998F02F12FAB30015442A /* FirebaseFunctions in Frameworks */ = {isa = PBXBuildFile; productRef = EAA998EF2F12FAB30015442A /* FirebaseFunctions */; };
 		EAA998F22F12FB100015442A /* FirebaseCore in Frameworks */ = {isa = PBXBuildFile; productRef = EAA998F12F12FB100015442A /* FirebaseCore */; };
 		EAA998F42F12FB170015442A /* FirebaseMessaging in Frameworks */ = {isa = PBXBuildFile; productRef = EAA998F32F12FB170015442A /* FirebaseMessaging */; };
@@ -42,6 +43,7 @@
 
 /* Begin PBXFileReference section */
 		06A6C1002E9CC61C00B9DD23 /* Proactivity.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Proactivity.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		EA7FDCCD2F392E6F009DE8DC /* CoreLocation.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = CoreLocation.framework; path = System/Library/Frameworks/CoreLocation.framework; sourceTree = SDKROOT; };
 		EAA997BE2F12F97C0015442A /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; name = Info.plist; path = proactivity/Info.plist; sourceTree = "<group>"; };
 		EAB2F6BC2EBEF53900AC22D1 /* proactivityWidgetExtension.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = proactivityWidgetExtension.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 		EAB2F6BE2EBEF53900AC22D1 /* WidgetKit.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = WidgetKit.framework; path = System/Library/Frameworks/WidgetKit.framework; sourceTree = SDKROOT; };
@@ -105,6 +107,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				EAA998F42F12FB170015442A /* FirebaseMessaging in Frameworks */,
+				EA7FDCCF2F392E96009DE8DC /* CoreLocation.framework in Frameworks */,
 				EAA998F22F12FB100015442A /* FirebaseCore in Frameworks */,
 				EAA998F02F12FAB30015442A /* FirebaseFunctions in Frameworks */,
 				EAA998F62F12FB200015442A /* FirebaseFirestore in Frameworks */,
@@ -147,6 +150,7 @@
 		EAB2F6BD2EBEF53900AC22D1 /* Frameworks */ = {
 			isa = PBXGroup;
 			children = (
+				EA7FDCCD2F392E6F009DE8DC /* CoreLocation.framework */,
 				EAB2F6BE2EBEF53900AC22D1 /* WidgetKit.framework */,
 				EAB2F6C02EBEF53900AC22D1 /* SwiftUI.framework */,
 			);

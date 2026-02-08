@@ -30,6 +30,44 @@ export type TriggerConfig =
   | TimeTriggerConfig
   | WeatherTriggerConfig;
 
+// Context dependency types
+export type ContextDependency = "location" | "weather" | "time";
+
+// User context document stored at users/{userId}/context/latest
+export interface UserContextDoc {
+  location?: {
+    latitude: number;
+    longitude: number;
+    updatedAt: FirebaseFirestore.Timestamp;
+  };
+  updatedAt: FirebaseFirestore.Timestamp;
+}
+
+// Weather data fetched from Open-Meteo
+export interface WeatherContext {
+  temperature: number;
+  description: string;
+  weatherCode: number;
+  humidity: number;
+  windSpeed: number;
+  isDay: boolean;
+}
+
+// Resolved context passed to prompt builder
+export interface ResolvedContext {
+  location?: {
+    latitude: number;
+    longitude: number;
+    stale: boolean;
+  };
+  weather?: WeatherContext;
+  time?: {
+    localTime: string;
+    timezone: string;
+    dayOfWeek: string;
+  };
+}
+
 // Experience definition stored in Firestore
 export interface FirestoreExperience {
   experienceId: string;
@@ -38,6 +76,7 @@ export interface FirestoreExperience {
   emoji: string;
   prompt: string;
   triggerConfig: TriggerConfig;
+  contextDependencies?: ContextDependency[];
   outputSpec: {
     style: string;
     includeImages?: boolean;

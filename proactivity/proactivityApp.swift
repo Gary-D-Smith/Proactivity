@@ -18,7 +18,6 @@ struct proactivityApp: App {
 
     var sharedModelContainer: ModelContainer = {
         let schema = Schema([
-            Item.self,
             Experience.self,
             User.self,
             FlowHistory.self,
@@ -51,6 +50,9 @@ struct proactivityApp: App {
     @State private var firebaseService: FirebaseService?
     @State private var pushNotificationService: PushNotificationService?
     @State private var processingStateService: ProcessingStateService?
+    @State private var locationService: LocationService?
+
+    @Environment(\.scenePhase) private var scenePhase
 
     var body: some Scene {
         WindowGroup {
@@ -64,6 +66,13 @@ struct proactivityApp: App {
                 .environment(\.processingStateService, processingStateService)
                 .task {
                     await setupServices()
+                }
+                .onChange(of: scenePhase) { _, newPhase in
+                    if newPhase == .active {
+                        Task {
+                            await locationService?.updateAndPushContext()
+                        }
+                    }
                 }
         }
         .modelContainer(sharedModelContainer)
@@ -100,6 +109,22 @@ struct proactivityApp: App {
         let userService = UserService(modelContext: context)
         if let userId = userService.currentUser?.userID {
             firebase.configure(userId: userId.uuidString)
+
+            // Initialize location service
+            let location = LocationService()
+            location.configure(userId: userId.uuidString)
+            location.requestPermission()
+            self.locationService = location
+            await location.updateAndPushContext()
+        }
+
+        // Sync enabled experiences to widget App Group
+        if let allExperiences = try? context.fetch(FetchDescriptor<Experience>()) {
+            let enabledIDs = userService.enabledExperienceIDs
+            let widgetExperiences = allExperiences
+                .filter { enabledIDs.contains($0.experience_ID) }
+                .map { WidgetExperienceInfo(id: $0.experience_ID, title: $0.title, emoji: $0.img) }
+            WidgetDataService.shared.syncAvailableExperiences(widgetExperiences)
         }
 
         // Sync widget

@@ -108,6 +108,20 @@ struct HomeView: View {
                                                     pushService: pushNotificationService
                                                 )
                                             }
+                                        },
+                                        onRunNow: {
+                                            Task {
+                                                guard userService.isExperienceEnabled(experience.experience_ID) else {
+                                                    return
+                                                }
+                                                do {
+                                                    try await firebaseService?.runExperienceNow(
+                                                        experienceId: experience.experience_ID.uuidString
+                                                    )
+                                                } catch {
+                                                    print("Error running scheduled experience now: \(error)")
+                                                }
+                                            }
                                         }
                                     )
                                     .padding(.horizontal, 16)
@@ -215,4 +229,3 @@ struct HomeView: View {
     HomeView()
         .modelContainer(for: [Experience.self], inMemory: true)
 }
-

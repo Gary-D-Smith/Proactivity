@@ -8,6 +8,7 @@ import {
   FirestoreUser,
   FirestoreExperience,
   TriggerConfig,
+  ContextDependency,
 } from "./models/types";
 import { FieldValue } from "firebase-admin/firestore";
 import {
@@ -16,6 +17,7 @@ import {
 } from "./services/taskScheduler";
 import { anthropicService } from "./services/anthropic";
 import { pushService } from "./services/pushService";
+import { contextResolver } from "./services/contextResolver";
 
 // Initialize Firebase Admin with explicit credential
 admin.initializeApp({
@@ -24,6 +26,132 @@ admin.initializeApp({
 });
 
 const db = admin.firestore();
+
+interface ExecuteExperienceOptions {
+  rescheduleInterval: boolean;
+  sendPush: boolean;
+}
+
+async function executeExperienceForUser(
+  userId: string,
+  experienceId: string,
+  options: ExecuteExperienceOptions
+): Promise<void> {
+  console.log(`Executing experience trigger: ${experienceId} for user: ${userId}`);
+
+  // Get user data
+  const userDoc = await db.collection("users").doc(userId).get();
+  if (!userDoc.exists) {
+    throw new HttpsError("not-found", "User not found");
+  }
+  const user = userDoc.data() as FirestoreUser;
+
+  // Check if experience is still enabled
+  if (!user.enabledExperienceIds?.includes(experienceId)) {
+    throw new HttpsError("failed-precondition", "Experience is not enabled");
+  }
+
+  // Get experience data
+  const experienceDoc = await db.collection("experiences").doc(experienceId).get();
+  if (!experienceDoc.exists) {
+    throw new HttpsError("not-found", "Experience not found");
+  }
+  const experience = experienceDoc.data() as FirestoreExperience;
+
+  const resultRef = db
+    .collection("userResults")
+    .doc(userId)
+    .collection("latest")
+    .doc(experienceId);
+
+  // Set processing state
+  await resultRef.set(
+    {
+      experienceId: experience.experienceId,
+      experienceTitle: experience.title,
+      experienceEmoji: experience.emoji,
+      processingState: "processing",
+      processingStartedAt: FieldValue.serverTimestamp(),
+      triggerType: experience.triggerConfig.type,
+    },
+    { merge: true }
+  );
+
+  try {
+    // Resolve context based on experience's dependencies
+    const contextDeps = (experience.contextDependencies || []) as ContextDependency[];
+    const resolvedContext = await contextResolver.resolve(
+      userId,
+      contextDeps,
+      user.timezone || "UTC"
+    );
+
+    // Call Anthropic API with resolved context
+    const result = await anthropicService.createTriggeredCompletion(
+      experience.prompt,
+      {
+        triggerType: experience.triggerConfig.type,
+        currentTime: new Date(),
+        additionalContext: {
+          timezone: user.timezone || "UTC",
+        },
+        resolvedContext,
+      }
+    );
+
+    // Store completed result
+    await resultRef.set(
+      {
+        experienceId: experience.experienceId,
+        experienceTitle: experience.title,
+        experienceEmoji: experience.emoji,
+        result,
+        generatedAt: admin.firestore.Timestamp.now(),
+        triggerType: experience.triggerConfig.type,
+        processingState: "completed",
+        error: FieldValue.delete(),
+      },
+      { merge: true }
+    );
+
+    // Send push notification
+    if (options.sendPush && user.fcmToken) {
+      try {
+        await pushService.sendSilentPush(user.fcmToken, experienceId);
+      } catch (pushError) {
+        console.error(`Error sending push to user ${userId}:`, pushError);
+      }
+    }
+
+    // Schedule next execution for interval triggers when invoked by scheduler
+    if (
+      options.rescheduleInterval &&
+      experience.triggerConfig.type === "interval" &&
+      experience.triggerConfig.intervalMinutes
+    ) {
+      await scheduleExperienceTask({
+        userId,
+        experienceId,
+        intervalMinutes: experience.triggerConfig.intervalMinutes,
+      });
+      console.log(
+        `Scheduled next execution in ${experience.triggerConfig.intervalMinutes} minutes`
+      );
+    }
+  } catch (error) {
+    const errorMessage =
+      error instanceof Error ? error.message : "Unknown execution error";
+    await resultRef.set(
+      {
+        processingState: "failed",
+        error: errorMessage,
+        generatedAt: admin.firestore.Timestamp.now(),
+      },
+      { merge: true }
+    );
+    throw error;
+  }
+}
 
 /**
  * Callable function - register user and FCM token
@@ -86,6 +214,7 @@ export const syncExperience = onCall<{
   emoji: string;
   prompt: string;
   triggerConfig: TriggerConfig;
+  contextDependencies?: string[];
   outputSpec?: {
     style: string;
     includeImages?: boolean;
@@ -98,6 +227,7 @@ export const syncExperience = onCall<{
     emoji,
     prompt,
     triggerConfig,
+    contextDependencies,
     outputSpec,
   } = request.data;
 
@@ -121,6 +251,7 @@ export const syncExperience = onCall<{
       emoji: emoji || "",
       prompt,
       triggerConfig,
+      contextDependencies: (contextDependencies || []) as ContextDependency[],
       outputSpec: outputSpec || { style: "basic" },
       createdAt: FieldValue.serverTimestamp(),
       updatedAt: FieldValue.serverTimestamp(),
@@ -206,6 +337,67 @@ export const getLatestResults = onCall<{
 });
 
 /**
+ * Callable function - update user's latest context (location, etc.)
+ * Called by iOS app when device context changes.
+ */
+export const updateUserContext = onCall<{
+  userId: string;
+  location?: {
+    latitude: number;
+    longitude: number;
+  };
+}>(async (request) => {
+  const { userId, location } = request.data;
+
+  if (!userId) {
+    throw new HttpsError("invalid-argument", "userId is required");
+  }
+
+  if (!location) {
+    throw new HttpsError("invalid-argument", "location is required");
+  }
+
+  const { latitude, longitude } = location;
+  if (
+    typeof latitude !== "number" ||
+    typeof longitude !== "number" ||
+    latitude < -90 ||
+    latitude > 90 ||
+    longitude < -180 ||
+    longitude > 180
+  ) {
+    throw new HttpsError(
+      "invalid-argument",
+      "location.latitude/longitude are invalid"
+    );
+  }
+
+  try {
+    await db
+      .collection("users")
+      .doc(userId)
+      .collection("context")
+      .doc("latest")
+      .set(
+        {
+          location: {
+            latitude,
+            longitude,
+            updatedAt: FieldValue.serverTimestamp(),
+          },
+          updatedAt: FieldValue.serverTimestamp(),
+        },
+        { merge: true }
+      );
+
+    return { success: true };
+  } catch (error) {
+    console.error("Error updating user context:", error);
+    throw new HttpsError("internal", "Failed to update user context");
+  }
+});
+
+/**
  * HTTP endpoint - Called by Cloud Tasks to execute an experience trigger
  * This is the heart of the scheduling system
  */
@@ -224,21 +416,16 @@ export const executeExperienceTrigger = onRequest(async (req, res) => {
       return;
     }
 
-    console.log(`Executing experience trigger: ${experienceId} for user: ${userId}`);
+    await executeExperienceForUser(userId, experienceId, {
+      rescheduleInterval: true,
+      sendPush: true,
+    });
 
-    // Get user data
-    const userDoc = await db.collection("users").doc(userId).get();
-    if (!userDoc.exists) {
-      console.log(`User ${userId} not found`);
-      res.status(404).send("User not found");
-      return;
-    }
-    const user = userDoc.data() as FirestoreUser;
-
-    // Check if experience is still enabled
-    if (!user.enabledExperienceIds?.includes(experienceId)) {
-      console.log(`Experience ${experienceId} is no longer enabled for user ${userId}`);
-      // Clean up the scheduled task reference
+    res.status(200).send("Experience executed successfully");
+  } catch (error) {
+    if (error instanceof HttpsError && error.code === "failed-precondition") {
+      const { userId, experienceId } = req.body;
+      // Experience is disabled; clean up any leftover scheduled task reference.
       await db
         .collection("users")
         .doc(userId)
@@ -248,85 +435,34 @@ export const executeExperienceTrigger = onRequest(async (req, res) => {
       res.status(200).send("Experience no longer enabled, task cancelled");
       return;
     }
-
-    // Get experience data
-    const experienceDoc = await db.collection("experiences").doc(experienceId).get();
-    if (!experienceDoc.exists) {
-      console.log(`Experience ${experienceId} not found`);
-      res.status(404).send("Experience not found");
-      return;
-    }
-    const experience = experienceDoc.data() as FirestoreExperience;
-
-    // Execute the experience
-    const resultRef = db
-      .collection("userResults")
-      .doc(userId)
-      .collection("latest")
-      .doc(experienceId);
-
-    // Set processing state
-    await resultRef.set(
-      {
-        experienceId: experience.experienceId,
-        experienceTitle: experience.title,
-        experienceEmoji: experience.emoji,
-        processingState: "processing",
-        processingStartedAt: FieldValue.serverTimestamp(),
-        triggerType: experience.triggerConfig.type,
-      },
-      { merge: true }
-    );
-
-    // Call Anthropic API
-    const result = await anthropicService.createTriggeredCompletion(
-      experience.prompt,
-      {
-        triggerType: experience.triggerConfig.type,
-        currentTime: new Date(),
-        additionalContext: {
-          timezone: user.timezone || "UTC",
-        },
-      }
-    );
-
-    // Store the completed result
-    await resultRef.set({
-      experienceId: experience.experienceId,
-      experienceTitle: experience.title,
-      experienceEmoji: experience.emoji,
-      result,
-      generatedAt: admin.firestore.Timestamp.now(),
-      triggerType: experience.triggerConfig.type,
-      processingState: "completed",
-    });
-
-    console.log(`Experience ${experienceId} executed successfully for user ${userId}`);
-
-    // Send push notification
-    if (user.fcmToken) {
-      try {
-        await pushService.sendSilentPush(user.fcmToken, experienceId);
-      } catch (pushError) {
-        console.error(`Error sending push to user ${userId}:`, pushError);
-      }
-    }
-
-    // Schedule the next execution if it's an interval trigger
-    if (experience.triggerConfig.type === "interval" && experience.triggerConfig.intervalMinutes) {
-      await scheduleExperienceTask({
-        userId,
-        experienceId,
-        intervalMinutes: experience.triggerConfig.intervalMinutes,
-      });
-      console.log(`Scheduled next execution in ${experience.triggerConfig.intervalMinutes} minutes`);
-    }
-
-    res.status(200).send("Experience executed successfully");
-  } catch (error) {
     console.error("Error executing experience trigger:", error);
     res.status(500).send("Internal server error");
   }
+});
+
+/**
+ * Callable function - Run an enabled experience immediately
+ * Called from iOS when user taps "Run now" on scheduled experiences.
+ */
+export const runExperienceNow = onCall<{
+  userId: string;
+  experienceId: string;
+}>(async (request) => {
+  const { userId, experienceId } = request.data;
+
+  if (!userId || !experienceId) {
+    throw new HttpsError(
+      "invalid-argument",
+      "userId and experienceId are required"
+    );
+  }
+
+  await executeExperienceForUser(userId, experienceId, {
+    rescheduleInterval: false,
+    sendPush: true,
+  });
+
+  return { success: true };
 });
 
 /**
