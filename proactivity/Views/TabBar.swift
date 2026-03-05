@@ -45,6 +45,7 @@ struct TabBar: View {
             NavigationStack {
                 HomeView()
             }
+            .tint(.brand)
             .tag(Tab.home)
             .tabItem {
                 Image(selectedTab == .home ? Tab.home.iconActive : Tab.home.icon)
@@ -54,6 +55,7 @@ struct TabBar: View {
             NavigationStack {
                 ExploreView()
             }
+            .tint(.brand)
             .tag(Tab.explore)
             .tabItem {
                 Image(selectedTab == .explore ? Tab.explore.iconActive : Tab.explore.icon)
@@ -63,12 +65,14 @@ struct TabBar: View {
             NavigationStack {
                 ProfileView()
             }
+            .tint(.brand)
             .tag(Tab.profile)
             .tabItem {
                 Image(selectedTab == .profile ? Tab.profile.iconActive : Tab.profile.icon)
                     .renderingMode(.template)
             }
         }
+        .tint(.brandGreen)
     }
 }
 
