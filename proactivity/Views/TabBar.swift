@@ -73,6 +73,16 @@ struct TabBar: View {
             }
         }
         .tint(.brandGreen)
+        .overlay(alignment: .top) {
+            LinearGradient(
+                colors: [Color.black.opacity(0.55), Color.clear],
+                startPoint: .top,
+                endPoint: .bottom
+            )
+            .frame(height: 90)
+            .ignoresSafeArea(edges: .top)
+            .allowsHitTesting(false)
+        }
     }
 }
 

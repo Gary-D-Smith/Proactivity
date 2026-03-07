@@ -39,17 +39,13 @@ struct BasicOutput: Codable {
 struct FlowHistoryCard: View {
     let flowHistory: FlowHistory
     let experience: Experience?
-    @State private var isExpanded = false
-    
+
     private var outputMessage: String {
         guard let outputString = flowHistory.getOutputAsString() else {
             return "No output available"
         }
-
-        // Try to decode as BasicOutput
         var message: String
         if let basicOutput = try? flowHistory.getOutputAsJSON(BasicOutput.self) {
-            // Old bad data: message field itself is a JSON string — re-parse it
             if let nestedData = basicOutput.message.data(using: .utf8),
                let nested = try? JSONDecoder().decode(BasicOutput.self, from: nestedData) {
                 message = nested.message
@@ -59,126 +55,124 @@ struct FlowHistoryCard: View {
         } else {
             message = outputString
         }
-
-        // Clean up markdown formatting for better display
         return cleanMarkdown(message)
     }
-    
+
     private func cleanMarkdown(_ text: String) -> String {
-        var cleaned = text
-        // Remove markdown headers (##, ###, etc.)
-        cleaned = cleaned.replacingOccurrences(of: #"^#{1,6}\s+"#, with: "", options: .regularExpression)
-        // Remove bold markers (**text**)
-        cleaned = cleaned.replacingOccurrences(of: #"\*\*([^*]+)\*\*"#, with: "$1", options: .regularExpression)
-        // Remove italic markers (*text*)
-        cleaned = cleaned.replacingOccurrences(of: #"(?<!\*)\*([^*]+)\*(?!\*)"#, with: "$1", options: .regularExpression)
-        // Clean up extra whitespace
-        cleaned = cleaned.replacingOccurrences(of: #"\n{3,}"#, with: "\n\n", options: .regularExpression)
-        return cleaned.trimmingCharacters(in: .whitespacesAndNewlines)
+        var s = text
+        s = s.replacingOccurrences(of: #"^#{1,6}\s+"#, with: "", options: .regularExpression)
+        s = s.replacingOccurrences(of: #"\*\*([^*]+)\*\*"#, with: "$1", options: .regularExpression)
+        s = s.replacingOccurrences(of: #"(?<!\*)\*([^*]+)\*(?!\*)"#, with: "$1", options: .regularExpression)
+        s = s.replacingOccurrences(of: #"\n{3,}"#, with: "\n\n", options: .regularExpression)
+        return s.trimmingCharacters(in: .whitespacesAndNewlines)
     }
-    
-    private var displayLines: Int {
-        isExpanded ? Int.max : 4
+
+    private var tabLabel: String {
+        experience?.title ?? flowHistory.title
     }
-    
+
+    private var relativeTime: String {
+        let formatter = RelativeDateTimeFormatter()
+        formatter.unitsStyle = .short
+        return formatter.localizedString(for: flowHistory.timeRun, relativeTo: Date())
+    }
+
+    private var chipLabel: String {
+        let emoji = experience?.img ?? ""
+        let title = experience?.title ?? flowHistory.title
+        return emoji.isEmpty ? title : "\(emoji) \(title)"
+    }
+
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            // Message content in rectangle
-            Text(outputMessage)
-                .font(.body)
-                .foregroundStyle(.primary)
-                .lineLimit(displayLines)
-                .padding(16)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .background(
-                    RoundedRectangle(cornerRadius: 8)
-                        .fill(Color(.systemGray6))
-                )
-            
-            HStack {
-                // Emoji and title at bottom
-                if let experience = experience {
-                    Text(experience.img)
-                        .font(.title3)
-                    
-                    Text(experience.title)
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
-                } else {
-                    Text(flowHistory.title)
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
-                }
-                
-                Spacer()
-                
-                // Expand button - show if text is long (either many lines or many characters)
-                if outputMessage.count > 200 || outputMessage.components(separatedBy: .newlines).count > 4 {
-                    Button(action: {
-                        withAnimation {
-                            isExpanded.toggle()
-                        }
-                    }) {
-                        Image(systemName: isExpanded ? "chevron.up" : "chevron.down")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                    }
-                    .buttonStyle(.plain)
-                }
+        ZStack(alignment: .topLeading) {
+            RoundedRectangle(cornerRadius: 20, style: .continuous)
+                .fill(Color(hex: "373737"))
+
+            // Content — indented to leave room for the chevron on the right
+            VStack(alignment: .leading, spacing: 0) {
+                // Time row
+                Text(relativeTime)
+                    .font(.custom("Lexend-Regular", size: 11))
+                    .foregroundStyle(Color(hex: "6d6d6d"))
+                    .frame(maxWidth: .infinity, alignment: .trailing)
+                    .padding(.leading, 20)
+                    .padding(.trailing, 36)
+                    .padding(.top, 32)
+                    .padding(.bottom, 8)
+
+                // Output text — truncated to 3 lines
+                Text(outputMessage)
+                    .font(.custom("Lexend-Regular", size: 14))
+                    .foregroundStyle(.white)
+                    .lineSpacing(4)
+                    .lineLimit(3)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.leading, 20)
+                    .padding(.trailing, 36)
+                    .padding(.bottom, 18)
             }
+
+            // Right chevron — centered across the full card height
+            Image(systemName: "chevron.right")
+                .font(.system(size: 20, weight: .medium))
+                .foregroundStyle(Color.white.opacity(0.35))
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .trailing)
+                .padding(.trailing, 16)
         }
-        .padding(16)
-        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 12))
+        // Tab label chip — top left, same style as ExperienceDetailSheet
+        .overlay(alignment: .topLeading) {
+            Text(chipLabel)
+                .font(.custom("Lexend-Regular", size: 13))
+                .foregroundStyle(.white)
+                .lineLimit(1)
+                .padding(.horizontal, 14)
+                .padding(.vertical, 5)
+                .background(Color(hex: "444444"), in: RoundedRectangle(cornerRadius: 5))
+                .offset(x: 16, y: -14)
+        }
+        .padding(.top, 14)
+        .contentShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
     }
 }
 
 // MARK: - Loading Skeleton View
 
 struct FlowHistorySkeleton: View {
-    @State private var opacity: Double = 0.3
-    
+    @State private var opacity: Double = 0.15
+
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            // Skeleton message rectangle
-            VStack(alignment: .leading, spacing: 8) {
-                RoundedRectangle(cornerRadius: 4)
-                    .fill(.gray.opacity(opacity))
-                    .frame(height: 16)
-                RoundedRectangle(cornerRadius: 4)
-                    .fill(.gray.opacity(opacity))
-                    .frame(width: 200, height: 16)
-                RoundedRectangle(cornerRadius: 4)
-                    .fill(.gray.opacity(opacity))
-                    .frame(width: 180, height: 16)
-                RoundedRectangle(cornerRadius: 4)
-                    .fill(.gray.opacity(opacity))
-                    .frame(width: 150, height: 16)
+        ZStack(alignment: .topLeading) {
+            RoundedRectangle(cornerRadius: 20, style: .continuous)
+                .fill(Color(hex: "373737"))
+
+            VStack(alignment: .leading, spacing: 10) {
+                RoundedRectangle(cornerRadius: 5)
+                    .fill(Color(hex: "d9d9d9").opacity(opacity))
+                    .frame(width: 80, height: 12)
+
+                ForEach(0..<3, id: \.self) { _ in
+                    RoundedRectangle(cornerRadius: 5)
+                        .fill(Color(hex: "d9d9d9").opacity(opacity))
+                        .frame(maxWidth: .infinity, minHeight: 16, maxHeight: 16)
+                }
+                RoundedRectangle(cornerRadius: 5)
+                    .fill(Color(hex: "d9d9d9").opacity(opacity))
+                    .frame(width: 120, height: 16)
             }
-            .padding(16)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(
-                RoundedRectangle(cornerRadius: 8)
-                    .fill(Color(.systemGray6))
-            )
-            
-            HStack {
-                Circle()
-                    .fill(.gray.opacity(opacity))
-                    .frame(width: 24, height: 24)
-                
-                RoundedRectangle(cornerRadius: 4)
-                    .fill(.gray.opacity(opacity))
-                    .frame(width: 100, height: 16)
-                
-                Spacer()
-            }
+            .padding(.horizontal, 20)
+            .padding(.top, 32)
+            .padding(.bottom, 20)
         }
-        .padding(16)
-        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 12))
-        .opacity(0.7)
+        .overlay(alignment: .topLeading) {
+            RoundedRectangle(cornerRadius: 5)
+                .fill(Color(hex: "444444").opacity(opacity * 2))
+                .frame(width: 110, height: 26)
+                .offset(x: 16, y: -14)
+        }
+        .padding(.top, 14)
         .onAppear {
             withAnimation(.easeInOut(duration: 1.2).repeatForever(autoreverses: true)) {
-                opacity = 0.5
+                opacity = 0.35
             }
         }
     }

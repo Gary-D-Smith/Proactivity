@@ -21,196 +21,253 @@ struct HomeView: View {
     @State private var runningExperienceID: UUID?
     @State private var isFetchingResults = false
 
-    // Filter experiences to only those with button triggers and enabled for the user
-    var buttonExperiences: [Experience] {
-        experiences.filter { experience in
-            guard let triggerData = try? JSONDecoder().decode(TriggerSpec.self, from: experience.triggerJSON) else {
-                return false
-            }
-            return triggerData.type == "button" && userService.isExperienceEnabled(experience.experience_ID)
-        }
+    var enabledExperiences: [Experience] {
+        experiences.filter { userService.isExperienceEnabled($0.experience_ID) }
     }
 
-    // Filter experiences to interval/scheduled triggers (show all, enabled or not)
-    var scheduledExperiences: [Experience] {
-        experiences.filter { experience in
-            guard let triggerData = try? JSONDecoder().decode(TriggerSpec.self, from: experience.triggerJSON) else {
-                return false
-            }
-            return triggerData.type == "interval"
-        }
-    }
-
-    // Get flow history for current user
     var userFlowHistory: [FlowHistory] {
         guard let userID = userService.currentUser?.userID else { return [] }
         return flowHistory.filter { $0.userID == userID }
     }
-    
-    var body: some View {
-        NavigationStack { 
-            ScrollView {
-                VStack(alignment: .leading, spacing: 0) {
-                    // Button-triggered experiences section
-                    VStack(alignment: .leading, spacing: 16) {
-                        HStack {
-                            Text("Experiences")
-                                .font(.title2)
-                                .fontWeight(.semibold)
-                            Spacer()
-                        }
-                        .padding(.horizontal, 16)
-                        
-                        if buttonExperiences.isEmpty {
-                            Text("No experiences available")
-                                .foregroundStyle(.secondary)
-                                .font(.body)
-                                .padding(.horizontal, 16)
-                                .padding(.vertical, 32)
-                        } else {
-                            LazyVStack(spacing: 12) {
-                                ForEach(buttonExperiences, id: \.experience_ID) { experience in
-                                    ExperienceButtonWrapper(
-                                        experience: experience,
-                                        runningExperienceID: $runningExperienceID
-                                    )
-                                    .padding(.horizontal, 16)
-                                }
-                            }
-                        }
-                    }
-                    .padding(.top, 16)
-                    .padding(.bottom, 32)
 
-                    // Scheduled Experiences section
-                    if !scheduledExperiences.isEmpty {
-                        VStack(alignment: .leading, spacing: 16) {
-                            HStack {
-                                Text("Scheduled Experiences")
-                                    .font(.title2)
-                                    .fontWeight(.semibold)
-                                Spacer()
-                            }
-                            .padding(.horizontal, 16)
+    // MARK: - Time-based
 
-                            LazyVStack(spacing: 12) {
-                                ForEach(scheduledExperiences, id: \.experience_ID) { experience in
-                                    ScheduledExperienceCard(
-                                        experience: experience,
-                                        processingInfo: processingStateService?.getProcessingInfo(for: experience.experience_ID.uuidString),
-                                        isEnabled: userService.isExperienceEnabled(experience.experience_ID),
-                                        onToggle: {
-                                            Task {
-                                                await userService.toggleExperienceWithSync(
-                                                    experience.experience_ID,
-                                                    experience: experience,
-                                                    firebaseService: firebaseService,
-                                                    pushService: pushNotificationService
-                                                )
-                                            }
-                                        },
-                                        onRunNow: {
-                                            Task {
-                                                guard userService.isExperienceEnabled(experience.experience_ID) else {
-                                                    return
-                                                }
-                                                do {
-                                                    try await firebaseService?.runExperienceNow(
-                                                        experienceId: experience.experience_ID.uuidString
-                                                    )
-                                                } catch {
-                                                    print("Error running scheduled experience now: \(error)")
-                                                }
-                                            }
-                                        }
-                                    )
-                                    .padding(.horizontal, 16)
-                                    .onAppear {
-                                        // Start listening to processing state when card appears
-                                        if let userId = userService.currentUser?.userID.uuidString {
-                                            processingStateService?.listenToExperienceState(
-                                                userId: userId,
-                                                experienceId: experience.experience_ID.uuidString
-                                            )
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                        .padding(.bottom, 32)
-                    }
-
-                    // Past Flows section (always show for refresh button)
-                    VStack(alignment: .leading, spacing: 16) {
-                        HStack {
-                            Text("Past Flows")
-                                .font(.title2)
-                                .fontWeight(.semibold)
-                            Spacer()
-
-                            Button(action: {
-                                Task { await fetchFirebaseResults() }
-                            }) {
-                                if isFetchingResults {
-                                    ProgressView()
-                                        .scaleEffect(0.8)
-                                } else {
-                                    Image(systemName: "arrow.clockwise")
-                                }
-                            }
-                            .buttonStyle(.plain)
-                            .disabled(isFetchingResults)
-
-                            if !userFlowHistory.isEmpty {
-                                Button(action: {
-                                    clearFlowHistory()
-                                }) {
-                                    Text("Clear")
-                                        .font(.subheadline)
-                                        .foregroundStyle(.secondary)
-                                }
-                                .buttonStyle(.plain)
-                            }
-                        }
-                        .padding(.horizontal, 16)
-                            
-                            LazyVStack(spacing: 12) {
-                                // Show loading skeleton if running
-                                if runningExperienceID != nil {
-                                    FlowHistorySkeleton()
-                                        .padding(.horizontal, 16)
-                                        .transition(.opacity.combined(with: .scale(scale: 0.95)))
-                                }
-                                
-                                // Show completed flows
-                                ForEach(userFlowHistory, id: \.historyID) { history in
-                                    FlowHistoryCard(
-                                        flowHistory: history,
-                                        experience: experiences.first { $0.experience_ID == history.experienceID }
-                                    )
-                                    .padding(.horizontal, 16)
-                                    .transition(.opacity)
-                                }
-                            }
-                        .animation(.easeInOut(duration: 0.3), value: runningExperienceID)
-                        .animation(.easeInOut(duration: 0.3), value: userFlowHistory.count)
-                    }
-                    .padding(.bottom, 16)
-                }
-            }
-            .navigationTitle("Home")
+    private var greeting: String {
+        let hour = Calendar.current.component(.hour, from: Date())
+        switch hour {
+        case 5..<12: return "Good Morning,"
+        case 12..<17: return "Good Afternoon,"
+        case 17..<21: return "Good Evening,"
+        default: return "Good Night,"
         }
     }
 
-    private func fetchFirebaseResults() async {
-        guard let firebase = firebaseService else {
-            print("FirebaseService not available")
-            return
-        }
+    private var userName: String {
+        userService.currentUser?.firstName ?? "Era"
+    }
 
+    private var activityEmoji: String {
+        let hour = Calendar.current.component(.hour, from: Date())
+        switch hour {
+        case 0..<6:   return "😴"
+        case 6..<8:   return "☕"
+        case 8..<10:  return "🍳"
+        case 10..<12: return "💼"
+        case 12..<14: return "🥗"
+        case 14..<17: return "💻"
+        case 17..<19: return "🍷"
+        case 19..<22: return "🎉"
+        default:      return "😴"
+        }
+    }
+
+    private var timeOfDayEmoji: String {
+        let hour = Calendar.current.component(.hour, from: Date())
+        switch hour {
+        case 5..<12: return "☀️"
+        case 12..<17: return "🌤️"
+        case 17..<21: return "🌆"
+        default:     return "🌙"
+        }
+    }
+
+    private var wildcardAnimalEmoji: String {
+        let animals = ["🐶", "🐱", "🦊", "🐻", "🐼", "🐨", "🦁", "🐯", "🦝", "🦄", "🐸", "🦋", "🐙", "🦜", "🐧", "🦩"]
+        let day = Calendar.current.ordinality(of: .day, in: .year, for: Date()) ?? 1
+        return animals[day % animals.count]
+    }
+
+    var body: some View {
+        ZStack(alignment: .top) {
+            parallaxBackground
+                .frame(height: 600)
+                .ignoresSafeArea(edges: .top)
+
+            headerSection
+
+            ScrollView {
+                Color.clear.frame(height: 200)
+                VStack(spacing: 0) {
+                    dividerSection
+                    cardsSection
+                }
+            }
+        }
+        .background(Color(hex: "212121"))
+        .ignoresSafeArea(edges: .top)
+        .toolbar(.hidden, for: .navigationBar)
+    }
+
+    // MARK: - Parallax Background
+
+    @ViewBuilder
+    private var parallaxBackground: some View {
+        GeometryReader { geo in
+            ZStack(alignment: .topLeading) {
+                Color(hex: "0a0a0a")
+
+                // White glow
+                Ellipse()
+                    .fill(Color.white.opacity(0.04))
+                    .frame(width: 300, height: 300)
+                    .blur(radius: 70)
+                    .position(x: geo.size.width * 0.55, y: 180)
+
+                // Big activity emoji — top left, partially off screen (mirrors shape-2)
+                Text(activityEmoji)
+                    .font(.system(size: 120))
+                    .position(x: -5, y: 130)
+
+                // Small time-of-day emoji — top right, partially off screen (mirrors shape-3)
+                Text(timeOfDayEmoji)
+                    .font(.system(size: 80))
+                    .rotationEffect(.degrees(8))
+                    .position(x: geo.size.width - 80, y: -5)
+
+                // Medium wildcard animal — right side, lower (mirrors shape-1)
+                Text(wildcardAnimalEmoji)
+                    .font(.system(size: 90))
+                    .rotationEffect(.degrees(20))
+                    .position(x: geo.size.width - 80, y: 220)
+            }
+            .clipped()
+        }
+    }
+
+    // MARK: - Header
+
+    private var headerSection: some View {
+        VStack(spacing: -6) {
+            Text(greeting)
+                .font(.custom("Platypi-LightItalic", size: 24))
+                .foregroundStyle(Color(hex: "6d6d6d"))
+            Text(userName)
+                .font(.custom("Lexend-Regular", size: 38).weight(.medium))
+                .foregroundStyle(.white)
+                .tracking(2)
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.top, 72)
+        .padding(.bottom, 32)
+    }
+
+    // MARK: - Divider
+
+    private var dividerSection: some View {
+        Image("section-divider")
+            .resizable()
+            .scaledToFill()
+            .frame(height: 80)
+            .clipped()
+    }
+
+    // MARK: - Cards Section
+
+    private var cardsSection: some View {
+        LazyVStack(spacing: 0) {
+            quickRunSection
+            pastFlowsSection
+        }
+        .padding(.bottom, 48)
+        .frame(maxWidth: .infinity)
+        .background(Color(hex: "212121"))
+    }
+
+    // MARK: - Quick Run Section
+
+    private var quickRunSection: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            if enabledExperiences.isEmpty {
+                Text("Enable experiences in Explore to run them here")
+                    .font(.custom("Lexend-Regular", size: 14))
+                    .foregroundStyle(Color(hex: "6d6d6d"))
+                    .padding(.horizontal, 22)
+                    .padding(.vertical, 20)
+            } else {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(alignment: .top, spacing: 12) {
+                        ForEach(enabledExperiences, id: \.experience_ID) { exp in
+                            HomeRunButton(experience: exp, runningExperienceID: $runningExperienceID)
+                        }
+                    }
+                    .padding(.horizontal, 22)
+                    .padding(.vertical, 20)
+                }
+            }
+        }
+        .padding(.top, 16)
+        .padding(.bottom, 16)
+        .animation(.easeInOut(duration: 0.3), value: runningExperienceID)
+    }
+
+    // MARK: - Past Flows Section
+
+    private var pastFlowsSection: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack {
+                Spacer()
+
+                if !userFlowHistory.isEmpty {
+                    Button(action: { clearFlowHistory() }) {
+                        Text("Clear")
+                            .font(.custom("Lexend-Regular", size: 13))
+                            .foregroundStyle(Color(hex: "6d6d6d"))
+                    }
+                    .buttonStyle(.plain)
+                }
+
+                Button(action: { Task { await fetchFirebaseResults() } }) {
+                    if isFetchingResults {
+                        ProgressView()
+                            .scaleEffect(0.75)
+                            .tint(.white)
+                    } else {
+                        Image(systemName: "arrow.clockwise")
+                            .font(.system(size: 15, weight: .medium))
+                            .foregroundStyle(Color(hex: "6d6d6d"))
+                    }
+                }
+                .buttonStyle(.plain)
+                .disabled(isFetchingResults)
+            }
+            .padding(.horizontal, 22)
+
+            LazyVStack(spacing: 24) {
+                if runningExperienceID != nil {
+                    FlowHistorySkeleton()
+                        .padding(.horizontal, 22)
+                        .transition(.opacity.combined(with: .scale(scale: 0.95)))
+                }
+
+                if userFlowHistory.isEmpty && runningExperienceID == nil {
+                    Text("No flows yet — run an experience to get started")
+                        .font(.custom("Lexend-Regular", size: 14))
+                        .foregroundStyle(Color(hex: "6d6d6d"))
+                        .padding(.horizontal, 22)
+                        .padding(.vertical, 20)
+                } else {
+                    ForEach(userFlowHistory, id: \.historyID) { history in
+                        FlowHistoryCard(
+                            flowHistory: history,
+                            experience: experiences.first { $0.experience_ID == history.experienceID }
+                        )
+                        .padding(.horizontal, 22)
+                        .transition(.opacity)
+                    }
+                }
+            }
+            .animation(.easeInOut(duration: 0.3), value: runningExperienceID)
+            .animation(.easeInOut(duration: 0.3), value: userFlowHistory.count)
+        }
+        .padding(.top, 8)
+    }
+
+    // MARK: - Actions
+
+    private func fetchFirebaseResults() async {
+        guard let firebase = firebaseService else { return }
         isFetchingResults = true
         defer { isFetchingResults = false }
-
         do {
             let results = try await firebase.fetchLatestResults()
             print("Fetched \(results.count) results from Firebase")
@@ -225,7 +282,87 @@ struct HomeView: View {
     }
 }
 
-#Preview {
-    HomeView()
-        .modelContainer(for: [Experience.self], inMemory: true)
+// MARK: - Home Run Button (compact horizontal-scroll card)
+
+private struct HomeRunButton: View {
+    let experience: Experience
+    @Binding var runningExperienceID: UUID?
+    @Environment(AnthropicService.self) private var anthropicService
+    @Environment(FlowHistoryService.self) private var flowHistoryService
+    @Environment(UserService.self) private var userService
+
+    private var isRunning: Bool { runningExperienceID == experience.experience_ID }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            Text(experience.img.isEmpty ? "🧩" : experience.img)
+                .font(.system(size: 24))
+                .padding(.top, 12)
+
+            Text(experience.title)
+                .font(.custom("Lexend-Regular", size: 14).weight(.medium))
+                .foregroundStyle(.white)
+                .multilineTextAlignment(.center)
+                .tracking(0.8)
+                .fixedSize(horizontal: false, vertical: true)
+                .padding(.horizontal, 8)
+                .padding(.top, 8)
+
+            Spacer(minLength: 8)
+
+            Button(action: {
+                guard !isRunning else { return }
+                runningExperienceID = experience.experience_ID
+                Task { await runExperience() }
+            }) {
+                ZStack {
+                    if isRunning {
+                        ProgressView()
+                            .scaleEffect(0.7)
+                            .tint(.white)
+                    } else {
+                        Text("Run")
+                            .font(.custom("Lexend-Regular", size: 14).weight(.semibold))
+                            .foregroundStyle(.white)
+                            .tracking(0.7)
+                    }
+                }
+                .frame(width: 48, height: 22)
+                .background(Color(hex: "404040"), in: RoundedRectangle(cornerRadius: 7, style: .continuous))
+            }
+            .buttonStyle(.plain)
+            .disabled(isRunning)
+            .padding(.bottom, 12)
+        }
+        .frame(width: 108)
+        .frame(minHeight: 118, maxHeight: .infinity)
+        .background(Color(hex: "4b4b4b"), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+    }
+
+    private func runExperience() async {
+        defer { Task { @MainActor in runningExperienceID = nil } }
+        do {
+            struct FlowSpec: Codable { let prompt: String }
+            guard let flowSpec = try? JSONDecoder().decode(FlowSpec.self, from: experience.flowJSON) else { return }
+            let response = try await anthropicService.createChatCompletion(prompt: flowSpec.prompt)
+            let basicOutput: BasicOutput
+            if let data = response.data(using: .utf8),
+               let parsed = try? JSONDecoder().decode(BasicOutput.self, from: data) {
+                basicOutput = parsed
+            } else {
+                basicOutput = BasicOutput(style: "basic", emoji: nil, message: response)
+            }
+            let outputData = try JSONEncoder().encode(basicOutput)
+            guard let userID = userService.currentUser?.userID else { return }
+            _ = flowHistoryService.createHistoryEntry(
+                experienceID: experience.experience_ID,
+                userID: userID,
+                title: experience.title,
+                outputData: outputData
+            )
+            try? await Task.sleep(nanoseconds: 300_000_000)
+        } catch {
+            print("HomeRunButton: failed to run experience: \(error)")
+        }
+    }
 }
