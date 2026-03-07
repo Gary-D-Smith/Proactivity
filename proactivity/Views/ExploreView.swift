@@ -53,7 +53,7 @@ struct ExploreView: View {
     private var parallaxBackground: some View {
         GeometryReader { geo in
             ZStack(alignment: .topLeading) {
-                Color(hex: "131313")
+                Color(hex: "0a0a0a")
 
                 // White glow — upper center
                 Ellipse()

@@ -140,7 +140,7 @@ struct ExperienceDetailSheet: View {
                     .background(Color.clear)
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .background(Color(hex: "131313"))
+                .background(Color(hex: "1a1a1a"))
                 .clipShape(UnevenRoundedRectangle(topLeadingRadius: 28, bottomLeadingRadius: 0, bottomTrailingRadius: 0, topTrailingRadius: 28, style: .continuous))
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
