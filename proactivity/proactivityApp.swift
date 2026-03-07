@@ -57,6 +57,7 @@ struct proactivityApp: App {
     var body: some Scene {
         WindowGroup {
             TabBar()
+                .preferredColorScheme(.dark)
                 .environment(ExperienceService(modelContext: sharedModelContainer.mainContext))
                 .environment(UserService(modelContext: sharedModelContainer.mainContext))
                 .environment(FlowHistoryService(modelContext: sharedModelContainer.mainContext))

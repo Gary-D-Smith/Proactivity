@@ -59,26 +59,32 @@ class FlowHistoryService {
             return
         }
         
-        // Extract message from output data (handle BasicOutput format)
+        // Extract message and AI emoji from output data (handle BasicOutput format)
         var message: String
+        var outputEmoji: String?
         if let outputString = history.getOutputAsString() {
             if let basicOutput = try? history.getOutputAsJSON(BasicOutput.self) {
-                message = basicOutput.message
+                // Old bad data: message field itself is JSON (possibly code-fenced) — re-parse it
+                if let nested = decodeBasicOutput(from: basicOutput.message) {
+                    message = nested.message
+                    outputEmoji = nested.emoji ?? basicOutput.emoji
+                } else {
+                    message = basicOutput.message
+                    outputEmoji = basicOutput.emoji
+                }
             } else {
                 message = outputString
             }
         } else {
             message = "No output available"
         }
-        
-        // Clean markdown (same as FlowHistoryDisplay)
-        message = cleanMarkdown(message)
-        
+
         let widgetData = FlowHistoryWidgetData(
             historyID: history.historyID,
             experienceID: history.experienceID,
             experienceTitle: experience.title,
             experienceEmoji: experience.img,
+            outputEmoji: outputEmoji,
             outputMessage: message,
             timeRun: history.timeRun
         )
@@ -89,6 +95,7 @@ class FlowHistoryService {
             experienceID: widgetData.experienceID,
             experienceTitle: widgetData.experienceTitle,
             experienceEmoji: widgetData.experienceEmoji,
+            outputEmoji: widgetData.outputEmoji,
             outputMessage: widgetData.outputMessage,
             timeRun: widgetData.timeRun
         )
@@ -110,9 +117,16 @@ class FlowHistoryService {
         }
 
         var message: String
+        var outputEmoji: String?
         if let outputString = history.getOutputAsString() {
             if let basicOutput = try? history.getOutputAsJSON(BasicOutput.self) {
-                message = basicOutput.message
+                if let nested = decodeBasicOutput(from: basicOutput.message) {
+                    message = nested.message
+                    outputEmoji = nested.emoji ?? basicOutput.emoji
+                } else {
+                    message = basicOutput.message
+                    outputEmoji = basicOutput.emoji
+                }
             } else {
                 message = outputString
             }
@@ -120,19 +134,38 @@ class FlowHistoryService {
             message = "No output available"
         }
 
-        message = cleanMarkdown(message)
-
         let widgetData = FlowHistoryWidgetData(
             historyID: history.historyID,
             experienceID: history.experienceID,
             experienceTitle: experience.title,
             experienceEmoji: experience.img,
+            outputEmoji: outputEmoji,
             outputMessage: message,
             timeRun: history.timeRun
         )
         WidgetDataService.shared.syncFlowHistoryForExperience(widgetData)
     }
     
+    /// Decode a BasicOutput from a string, stripping code fences if present.
+    private func decodeBasicOutput(from string: String) -> BasicOutput? {
+        if let data = string.data(using: .utf8),
+           let parsed = try? JSONDecoder().decode(BasicOutput.self, from: data) {
+            return parsed
+        }
+        var stripped = string.trimmingCharacters(in: .whitespacesAndNewlines)
+        if stripped.hasPrefix("```") {
+            stripped = stripped
+                .replacingOccurrences(of: "^```json?\\n?", with: "", options: .regularExpression)
+                .replacingOccurrences(of: "\\n?```$", with: "", options: .regularExpression)
+                .trimmingCharacters(in: .whitespacesAndNewlines)
+            if let data = stripped.data(using: .utf8),
+               let parsed = try? JSONDecoder().decode(BasicOutput.self, from: data) {
+                return parsed
+            }
+        }
+        return nil
+    }
+
     private func cleanMarkdown(_ text: String) -> String {
         var cleaned = text
         // Remove markdown headers (##, ###, etc.)

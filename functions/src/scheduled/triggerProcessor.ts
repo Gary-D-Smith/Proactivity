@@ -187,7 +187,7 @@ async function executeExperience(
 
     console.log(`Processing state set for experience: ${experience.title}`);
 
-    // Call Anthropic API
+    // Call Anthropic API (returns JSON: {"emoji":"...","message":"..."})
     const result = await anthropicService.createTriggeredCompletion(
       experience.prompt,
       {
@@ -199,12 +199,22 @@ async function executeExperience(
       }
     );
 
+    // Parse AI emoji from the structured JSON response
+    let outputEmoji: string | undefined;
+    try {
+      const parsed = JSON.parse(result) as { emoji?: string; message?: string };
+      outputEmoji = parsed.emoji;
+    } catch {
+      // result is plain text — no emoji to extract
+    }
+
     // Store the completed result
     const userResult: FirestoreUserResult = {
       experienceId: experience.experienceId,
       experienceTitle: experience.title,
       experienceEmoji: experience.emoji,
       result,
+      outputEmoji,
       generatedAt: admin.firestore.Timestamp.now(),
       triggerType: experience.triggerConfig.type,
       processingState: "completed",

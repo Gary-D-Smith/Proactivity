@@ -16,7 +16,22 @@ enum OutputStyle: String, Codable {
 
 struct BasicOutput: Codable {
     let style: String
+    let emoji: String?
     let message: String
+
+    // Custom decoder so AI responses without a "style" field still parse correctly
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        style   = (try? c.decode(String.self, forKey: .style)) ?? "basic"
+        emoji   = try? c.decode(String.self, forKey: .emoji)
+        message = try c.decode(String.self, forKey: .message)
+    }
+
+    init(style: String = "basic", emoji: String? = nil, message: String) {
+        self.style   = style
+        self.emoji   = emoji
+        self.message = message
+    }
 }
 
 // MARK: - Flow History Card View
@@ -30,15 +45,21 @@ struct FlowHistoryCard: View {
         guard let outputString = flowHistory.getOutputAsString() else {
             return "No output available"
         }
-        
+
         // Try to decode as BasicOutput
         var message: String
         if let basicOutput = try? flowHistory.getOutputAsJSON(BasicOutput.self) {
-            message = basicOutput.message
+            // Old bad data: message field itself is a JSON string — re-parse it
+            if let nestedData = basicOutput.message.data(using: .utf8),
+               let nested = try? JSONDecoder().decode(BasicOutput.self, from: nestedData) {
+                message = nested.message
+            } else {
+                message = basicOutput.message
+            }
         } else {
             message = outputString
         }
-        
+
         // Clean up markdown formatting for better display
         return cleanMarkdown(message)
     }

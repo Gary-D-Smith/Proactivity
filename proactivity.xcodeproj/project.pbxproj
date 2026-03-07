@@ -7,6 +7,12 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		EA7028072F594FE5003F2343 /* Lexend-BoldItalic.ttf in Resources */ = {isa = PBXBuildFile; fileRef = EA7028032F594FE5003F2343 /* Lexend-BoldItalic.ttf */; };
+		EA7028082F594FE5003F2343 /* Lexend-RegularItalic.ttf in Resources */ = {isa = PBXBuildFile; fileRef = EA7028042F594FE5003F2343 /* Lexend-RegularItalic.ttf */; };
+		EA7028092F594FE5003F2343 /* Lexend-VariableFont_wght.ttf in Resources */ = {isa = PBXBuildFile; fileRef = EA7028052F594FE5003F2343 /* Lexend-VariableFont_wght.ttf */; };
+		EA70280A2F594FE5003F2343 /* Lexend-BoldItalic.ttf in Resources */ = {isa = PBXBuildFile; fileRef = EA7028032F594FE5003F2343 /* Lexend-BoldItalic.ttf */; };
+		EA70280B2F594FE5003F2343 /* Lexend-RegularItalic.ttf in Resources */ = {isa = PBXBuildFile; fileRef = EA7028042F594FE5003F2343 /* Lexend-RegularItalic.ttf */; };
+		EA70280C2F594FE5003F2343 /* Lexend-VariableFont_wght.ttf in Resources */ = {isa = PBXBuildFile; fileRef = EA7028052F594FE5003F2343 /* Lexend-VariableFont_wght.ttf */; };
 		EA7FDCCF2F392E96009DE8DC /* CoreLocation.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = EA7FDCCD2F392E6F009DE8DC /* CoreLocation.framework */; };
 		EAA998F02F12FAB30015442A /* FirebaseFunctions in Frameworks */ = {isa = PBXBuildFile; productRef = EAA998EF2F12FAB30015442A /* FirebaseFunctions */; };
 		EAA998F22F12FB100015442A /* FirebaseCore in Frameworks */ = {isa = PBXBuildFile; productRef = EAA998F12F12FB100015442A /* FirebaseCore */; };
@@ -15,6 +21,10 @@
 		EAB2F6BF2EBEF53900AC22D1 /* WidgetKit.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = EAB2F6BE2EBEF53900AC22D1 /* WidgetKit.framework */; };
 		EAB2F6C12EBEF53900AC22D1 /* SwiftUI.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = EAB2F6C02EBEF53900AC22D1 /* SwiftUI.framework */; };
 		EAB2F6D22EBEF53A00AC22D1 /* proactivityWidgetExtension.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = EAB2F6BC2EBEF53900AC22D1 /* proactivityWidgetExtension.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+		EAF7CD142F5BCA8F00DA0563 /* Platypi-Italic-VariableFont_wght.ttf in Resources */ = {isa = PBXBuildFile; fileRef = EAF7CD122F5BCA8F00DA0563 /* Platypi-Italic-VariableFont_wght.ttf */; };
+		EAF7CD152F5BCA8F00DA0563 /* Platypi-VariableFont_wght.ttf in Resources */ = {isa = PBXBuildFile; fileRef = EAF7CD132F5BCA8F00DA0563 /* Platypi-VariableFont_wght.ttf */; };
+		EAF7CD162F5BCA8F00DA0563 /* Platypi-Italic-VariableFont_wght.ttf in Resources */ = {isa = PBXBuildFile; fileRef = EAF7CD122F5BCA8F00DA0563 /* Platypi-Italic-VariableFont_wght.ttf */; };
+		EAF7CD172F5BCA8F00DA0563 /* Platypi-VariableFont_wght.ttf in Resources */ = {isa = PBXBuildFile; fileRef = EAF7CD132F5BCA8F00DA0563 /* Platypi-VariableFont_wght.ttf */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -43,12 +53,17 @@
 
 /* Begin PBXFileReference section */
 		06A6C1002E9CC61C00B9DD23 /* Proactivity.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Proactivity.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		EA7028032F594FE5003F2343 /* Lexend-BoldItalic.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; path = "Lexend-BoldItalic.ttf"; sourceTree = "<group>"; };
+		EA7028042F594FE5003F2343 /* Lexend-RegularItalic.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; path = "Lexend-RegularItalic.ttf"; sourceTree = "<group>"; };
+		EA7028052F594FE5003F2343 /* Lexend-VariableFont_wght.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; path = "Lexend-VariableFont_wght.ttf"; sourceTree = "<group>"; };
 		EA7FDCCD2F392E6F009DE8DC /* CoreLocation.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = CoreLocation.framework; path = System/Library/Frameworks/CoreLocation.framework; sourceTree = SDKROOT; };
 		EAA997BE2F12F97C0015442A /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; name = Info.plist; path = proactivity/Info.plist; sourceTree = "<group>"; };
 		EAB2F6BC2EBEF53900AC22D1 /* proactivityWidgetExtension.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = proactivityWidgetExtension.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 		EAB2F6BE2EBEF53900AC22D1 /* WidgetKit.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = WidgetKit.framework; path = System/Library/Frameworks/WidgetKit.framework; sourceTree = SDKROOT; };
 		EAB2F6C02EBEF53900AC22D1 /* SwiftUI.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = SwiftUI.framework; path = System/Library/Frameworks/SwiftUI.framework; sourceTree = SDKROOT; };
 		EAB2F7D22EBEFEA100AC22D1 /* proactivityWidgetExtension.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = proactivityWidgetExtension.entitlements; sourceTree = "<group>"; };
+		EAF7CD122F5BCA8F00DA0563 /* Platypi-Italic-VariableFont_wght.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; path = "Platypi-Italic-VariableFont_wght.ttf"; sourceTree = "<group>"; };
+		EAF7CD132F5BCA8F00DA0563 /* Platypi-VariableFont_wght.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; path = "Platypi-VariableFont_wght.ttf"; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedBuildFileExceptionSet section */
@@ -129,6 +144,7 @@
 		06A6C0F72E9CC61C00B9DD23 = {
 			isa = PBXGroup;
 			children = (
+				EA7028062F594FE5003F2343 /* Fonts */,
 				EAA997BE2F12F97C0015442A /* Info.plist */,
 				EAB2F7D22EBEFEA100AC22D1 /* proactivityWidgetExtension.entitlements */,
 				06A6C1022E9CC61C00B9DD23 /* proactivity */,
@@ -145,6 +161,18 @@
 				EAB2F6BC2EBEF53900AC22D1 /* proactivityWidgetExtension.appex */,
 			);
 			name = Products;
+			sourceTree = "<group>";
+		};
+		EA7028062F594FE5003F2343 /* Fonts */ = {
+			isa = PBXGroup;
+			children = (
+				EAF7CD122F5BCA8F00DA0563 /* Platypi-Italic-VariableFont_wght.ttf */,
+				EAF7CD132F5BCA8F00DA0563 /* Platypi-VariableFont_wght.ttf */,
+				EA7028032F594FE5003F2343 /* Lexend-BoldItalic.ttf */,
+				EA7028042F594FE5003F2343 /* Lexend-RegularItalic.ttf */,
+				EA7028052F594FE5003F2343 /* Lexend-VariableFont_wght.ttf */,
+			);
+			path = Fonts;
 			sourceTree = "<group>";
 		};
 		EAB2F6BD2EBEF53900AC22D1 /* Frameworks */ = {
@@ -257,6 +285,11 @@
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				EA70280A2F594FE5003F2343 /* Lexend-BoldItalic.ttf in Resources */,
+				EA70280B2F594FE5003F2343 /* Lexend-RegularItalic.ttf in Resources */,
+				EAF7CD162F5BCA8F00DA0563 /* Platypi-Italic-VariableFont_wght.ttf in Resources */,
+				EAF7CD172F5BCA8F00DA0563 /* Platypi-VariableFont_wght.ttf in Resources */,
+				EA70280C2F594FE5003F2343 /* Lexend-VariableFont_wght.ttf in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -264,6 +297,11 @@
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				EAF7CD142F5BCA8F00DA0563 /* Platypi-Italic-VariableFont_wght.ttf in Resources */,
+				EAF7CD152F5BCA8F00DA0563 /* Platypi-VariableFont_wght.ttf in Resources */,
+				EA7028072F594FE5003F2343 /* Lexend-BoldItalic.ttf in Resources */,
+				EA7028082F594FE5003F2343 /* Lexend-RegularItalic.ttf in Resources */,
+				EA7028092F594FE5003F2343 /* Lexend-VariableFont_wght.ttf in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

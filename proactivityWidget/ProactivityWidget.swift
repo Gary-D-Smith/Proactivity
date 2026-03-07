@@ -19,7 +19,8 @@ struct FlowHistoryTimelineProvider: AppIntentTimelineProvider {
                 experienceID: UUID(),
                 experienceTitle: "Sample Experience",
                 experienceEmoji: "✨",
-                outputMessage: "This is a sample flow history entry that demonstrates how the widget will look when you have flow history data.",
+                outputEmoji: "📝",
+                outputMessage: "This is a **sample** entry that shows how the widget looks when you have *flow history* data.",
                 timeRun: Date()
             )
         )
@@ -81,59 +82,91 @@ struct FlowHistoryWidgetView: View {
     let flowHistory: FlowHistoryWidgetData
     let family: WidgetFamily
 
-    private var maxLines: Int {
-        switch family {
-        case .systemSmall:
-            return 4
-        case .systemMedium:
-            return 8
-        case .systemLarge:
-            return 15
-        default:
-            return 4
-        }
+    private var displayEmoji: String { flowHistory.outputEmoji ?? "📝" }
+    private var emojiFontSize: CGFloat { family == .systemSmall ? 49 : family == .systemMedium ? 65 : 90 }
+    // Pts that clip off the right edge — increase to push emoji further right
+    private var emojiRightClip: CGFloat { family == .systemSmall ? 25 : family == .systemMedium ? 28 : 35 }
+    private let minFontSize: CGFloat = 8
+    private var maxFontSize: CGFloat { family == .systemSmall ? 28 : 36 }
+    private var hPad: CGFloat { family == .systemSmall ? 4 : family == .systemMedium ? 8 : 16 }
+    private var vPad: CGFloat { family == .systemSmall ? 2 : family == .systemMedium ? 5 : 14 }
+
+    // Parse markdown once — AttributedString handles **bold** and *italic*
+    private var parsedMessage: AttributedString {
+        (try? AttributedString(
+            markdown: flowHistory.outputMessage,
+            options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace)
+        )) ?? AttributedString(flowHistory.outputMessage)
     }
 
-    private func cleanMarkdown(_ text: String) -> String {
-        var cleaned = text
-        // Remove markdown headers (##, ###, etc.)
-        cleaned = cleaned.replacingOccurrences(of: #"^#{1,6}\s+"#, with: "", options: .regularExpression)
-        // Remove bold markers (**text**)
-        cleaned = cleaned.replacingOccurrences(of: #"\*\*([^*]+)\*\*"#, with: "$1", options: .regularExpression)
-        // Remove italic markers (*text*)
-        cleaned = cleaned.replacingOccurrences(of: #"(?<!\*)\*([^*]+)\*(?!\*)"#, with: "$1", options: .regularExpression)
-        // Clean up extra whitespace
-        cleaned = cleaned.replacingOccurrences(of: #"\n{3,}"#, with: "\n\n", options: .regularExpression)
-        return cleaned.trimmingCharacters(in: .whitespacesAndNewlines)
-    }
-
-    private var cleanedMessage: String {
-        cleanMarkdown(flowHistory.outputMessage)
+    // Full text at a given size — fixedSize so ViewThatFits can measure its natural height
+    private func fullText(size: CGFloat, width: CGFloat) -> some View {
+        Text(parsedMessage)
+            .font(.custom("Lexend", size: size, relativeTo: .body))
+            .foregroundStyle(Color.black)
+            .frame(width: width, alignment: .leading)
+            .fixedSize(horizontal: false, vertical: true)
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            // Message content
-            Text(cleanedMessage)
-                .font(.body)
-                .foregroundStyle(.primary)
-                .lineLimit(maxLines)
-                .frame(maxWidth: .infinity, alignment: .leading)
+        GeometryReader { geo in
+            let hPad = hPad
+            let vPad = vPad
+            let contentW = geo.size.width - 2 * hPad
+            let contentH = geo.size.height - 2 * vPad
+            let emojiSize = emojiFontSize
+            let emojiX = geo.size.width - emojiSize / 2 + emojiRightClip
+            let emojiY = emojiSize / 2 + 5
+            let moreH = minFontSize * 1.6
 
-            Spacer()
+            ZStack(alignment: .topLeading) {
+                // ViewThatFits tries each font size in order — first that fits wins.
+                // The fallback (clipped + "more") always fits, so it's guaranteed used
+                // only when the full text genuinely can't fit at any font size.
+                ViewThatFits(in: .vertical) {
+                    fullText(size: maxFontSize, width: contentW)
+                    fullText(size: 22, width: contentW)
+                    fullText(size: 16, width: contentW)
+                    fullText(size: minFontSize, width: contentW)
 
-            // Experience emoji and title at bottom
-            HStack(spacing: 6) {
-                Text(flowHistory.experienceEmoji)
-                    .font(family == .systemSmall ? .body : .title3)
+                    // Fallback: clipped text with "more" anchored to the clip edge, not the frame
+                    Text(parsedMessage)
+                        .font(.custom("Lexend", size: minFontSize, relativeTo: .body))
+                        .foregroundStyle(Color.black)
+                        .frame(width: contentW, height: contentH, alignment: .topLeading)
+                        .clipped()
+                        .overlay(alignment: .bottomTrailing) {
+                            HStack(spacing: -6) {
+                                LinearGradient(
+                                    colors: [.clear, Color(white: 0.92)],
+                                    startPoint: .leading,
+                                    endPoint: .trailing
+                                )
+                                .frame(width: 26, height: moreH)
+                                Text("more")
+                                    .font(.custom("Lexend", size: minFontSize, relativeTo: .body))
+                                    .foregroundStyle(Color(white: 0.4))
+                                    .frame(height: moreH)
+                                    .padding(.horizontal, 4)
+                                    .background(Color(white: 0.92), in: RoundedRectangle(cornerRadius: 4))
+                            }
+                        }
+                }
+                // Outer frame centers short text vertically;
+                // the fallback already fills contentH so centering is a no-op for it
+                .frame(width: contentW, height: contentH, alignment: .center)
+                .clipped()
+                .padding(.horizontal, hPad)
+                .padding(.vertical, vPad)
 
-                Text(flowHistory.experienceTitle)
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
+                // Decorative emoji — top-right, partially clipped by widget edge
+                Text(displayEmoji)
+                    .font(.system(size: emojiSize))
+                    .opacity(0.5)
+                    .rotationEffect(.degrees(6.85))
+                    .position(x: emojiX, y: emojiY)
             }
         }
-        .padding(12)
     }
 }
 
@@ -166,7 +199,14 @@ struct proactivityWidget: Widget {
     var body: some WidgetConfiguration {
         AppIntentConfiguration(kind: kind, intent: SelectExperienceIntent.self, provider: FlowHistoryTimelineProvider()) { entry in
             FlowHistoryWidgetEntryView(entry: entry)
-                .containerBackground(.fill.tertiary, for: .widget)
+                .colorScheme(.light)
+                .containerBackground(for: .widget) {
+                    LinearGradient(
+                        colors: [.white, Color(red: 0.847, green: 0.847, blue: 0.847)],
+                        startPoint: .top,
+                        endPoint: .bottom
+                    )
+                }
         }
         .configurationDisplayName("Experience")
         .description("Shows the latest result from a selected experience.")

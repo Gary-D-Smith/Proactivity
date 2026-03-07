@@ -4,7 +4,6 @@
 
 import { defineString } from "firebase-functions/params";
 import {
-  AnthropicRequest,
   AnthropicResponse,
   ResolvedContext,
 } from "../models/types";
@@ -16,9 +15,31 @@ const ANTHROPIC_API_URL = "https://api.anthropic.com/v1/messages";
 const DEFAULT_MODEL = "claude-sonnet-4-5-20250929";
 const DEFAULT_MAX_TOKENS = 1024;
 
+// Tool definition — forces structured JSON output with no code fences or preamble
+const OUTPUT_TOOL = {
+  name: "format_response",
+  description: "Always use this tool to format your response.",
+  input_schema: {
+    type: "object",
+    properties: {
+      emoji: {
+        type: "string",
+        description: "A single emoji that best represents the response",
+      },
+      message: {
+        type: "string",
+        description:
+          "Your response text. May use **bold** and *italic* markdown.",
+      },
+    },
+    required: ["emoji", "message"],
+  },
+};
+
 export class AnthropicService {
   /**
-   * Create a chat completion using Anthropic's API
+   * Create a chat completion using Anthropic's API.
+   * Uses tool use to guarantee structured JSON output.
    */
   async createChatCompletion(
     prompt: string,
@@ -34,15 +55,12 @@ export class AnthropicService {
       throw new Error("ANTHROPIC_API_KEY is not configured");
     }
 
-    const requestBody: AnthropicRequest & { system?: string } = {
+    const requestBody: Record<string, unknown> = {
       model: options?.model ?? DEFAULT_MODEL,
       max_tokens: options?.maxTokens ?? DEFAULT_MAX_TOKENS,
-      messages: [
-        {
-          role: "user",
-          content: prompt,
-        },
-      ],
+      messages: [{ role: "user", content: prompt }],
+      tools: [OUTPUT_TOOL],
+      tool_choice: { type: "tool", name: "format_response" },
     };
 
     if (options?.systemPrompt) {
@@ -68,13 +86,19 @@ export class AnthropicService {
 
     const data = (await response.json()) as AnthropicResponse;
 
-    // Extract text from content blocks
-    const textContent = data.content.find((block) => block.type === "text");
-    if (!textContent) {
-      throw new Error("No text content in Anthropic response");
+    // Extract tool_use input and return as JSON string
+    const toolUse = data.content.find((block) => block.type === "tool_use");
+    if (toolUse?.input) {
+      return JSON.stringify(toolUse.input);
     }
 
-    return textContent.text;
+    // Fallback to text block
+    const textContent = data.content.find((block) => block.type === "text");
+    if (textContent?.text) {
+      return textContent.text;
+    }
+
+    throw new Error("No usable content in Anthropic response");
   }
 
   /**
@@ -89,7 +113,6 @@ export class AnthropicService {
       resolvedContext?: ResolvedContext;
     }
   ): Promise<string> {
-    // Build a context-aware prompt
     const contextualPrompt = this.buildContextualPrompt(
       basePrompt,
       triggerContext

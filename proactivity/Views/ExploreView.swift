@@ -8,114 +8,233 @@
 import SwiftUI
 import SwiftData
 
+// MARK: - ExploreView
+
 struct ExploreView: View {
     @Environment(\.modelContext) private var modelContext
     @Environment(UserService.self) private var userService
     @Query(sort: \Experience.title, order: .forward) private var experiences: [Experience]
+    @State private var selectedExperience: Experience?
 
     var body: some View {
-        ScrollView {
+        ZStack(alignment: .top) {
+            // Parallax background — only covers the hero zone
+            parallaxBackground
+                .frame(height: 600)
+                .ignoresSafeArea(edges: .top)
+
+            // Fixed header — sits above the scroll, doesn't move
+            headerSection
+
+            // Scrollable content
+            ScrollView {
+                // Spacer to clear the fixed header
+                Color.clear.frame(height: 200)
+
+                // Divider + cards flush together
+                VStack(spacing: 0) {
+                    dividerSection
+                    cardsSection
+                }
+            }
+        }
+        .background(Color(hex: "212121"))
+        .ignoresSafeArea(edges: .top)
+        .toolbar(.hidden, for: .navigationBar)
+        .sheet(item: $selectedExperience) { exp in
+            ExperienceDetailSheet(exp: exp)
+                .environment(userService)
+        }
+    }
+
+    // MARK: - Parallax Background
+
+    @ViewBuilder
+    private var parallaxBackground: some View {
+        GeometryReader { geo in
+            ZStack(alignment: .topLeading) {
+                Color(hex: "131313")
+
+                // White glow — upper center
+                Ellipse()
+                    .fill(Color.white.opacity(0.04))
+                    .frame(width: 300, height: 300)
+                    .blur(radius: 70)
+                    .position(
+                        x: geo.size.width * 0.55,
+                        y: 180
+                    )
+
+                // Red shape — top left, partially off screen
+                Image("shape-2")
+                    .renderingMode(.template)
+                    .resizable()
+                    .scaledToFit()
+                    .frame(width: 130)
+                    .foregroundStyle(Color.brandRed)
+                    .position(
+                        x: -10,
+                        y: 130
+                    )
+
+                // Blue shape — top right, partially off screen
+                Image("shape-3")
+                    .renderingMode(.template)
+                    .resizable()
+                    .scaledToFit()
+                    .frame(width: 70)
+                    .foregroundStyle(Color.brand)
+                    .position(
+                        x: geo.size.width - 70,
+                        y: -10
+                    )
+
+                // Yellow-green shape — left of center
+                Image("shape-1")
+                    .renderingMode(.template)
+                    .resizable()
+                    .scaledToFit()
+                    .frame(width: 100)
+                    .foregroundStyle(Color.brandGreen)
+                    .rotationEffect(.degrees(-5))
+                    .position(
+                        x: geo.size.width - 80,
+                        y: 240
+                    )
+
+
+            }
+            .clipped()
+        }
+    }
+
+    // MARK: - Header
+
+    private var headerSection: some View {
+        VStack(spacing: -6) {
+            Text("Explore")
+                .font(.custom("Lexend-Regular", size: 38).weight(.medium))
+                .foregroundStyle(.white)
+                .tracking(2)
+            Text("experiences")
+                .font(.custom("Platypi-LightItalic", size: 28))
+                .foregroundStyle(Color(hex: "6d6d6d"))
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.top, 72)
+        .padding(.bottom, 32)
+    }
+
+    // MARK: - Divider
+
+    private var dividerSection: some View {
+        Image("section-divider")
+            .resizable()
+            .scaledToFill()
+            .frame(height: 80)
+            .clipped()
+    }
+
+    // MARK: - Cards
+
+    private var cardsSection: some View {
+        LazyVStack(spacing: -10) {
             if experiences.isEmpty {
                 VStack(spacing: 16) {
                     Image(systemName: "magnifyingglass")
-                        .font(.system(size: 48))
+                        .font(.system(size: 40))
                         .foregroundStyle(.secondary)
                     Text("No experiences found")
-                        .font(.headline)
+                        .font(.custom("Lexend-Regular", size: 16))
+                        .foregroundStyle(.secondary)
                 }
-                .padding()
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .padding(.vertical, 60)
+                .frame(maxWidth: .infinity)
             } else {
-                LazyVGrid(columns: [GridItem(.adaptive(minimum: 260), spacing: 16)], spacing: 16) {
-                    ForEach(experiences) { exp in
-                        ExperienceCard(exp: exp)
-                            .environment(userService)
-                    }
+                ForEach(experiences) { exp in
+                    ExploreCard(exp: exp, onTap: { selectedExperience = exp })
+                        .environment(userService)
                 }
-                .padding(16)
             }
         }
-        .navigationTitle("Explore")
-//        .toolbar {
-//            ToolbarItem(placement: .navigationBarTrailing) {
-//                Button {
-//                    Task { @MainActor in
-//                        seedDefaultsIfEmpty(modelContext)
-//                        
-//                        // Sync the experiences with the user service
-//                        userService.syncWithExperiences(experiences)
-//                        
-//                        // Force a small delay to let SwiftData update the query
-//                        try? await Task.sleep(for: .milliseconds(100))
-//                        print("🐛 After seeding - experience count: \(experiences.count)")
-//                    }
-//                } label: {
-//                    Image(systemName: "arrow.clockwise.circle")
-//                }
-//                .help("Reseed defaults (no-op if already present)")
-//            }
-//        }
+        .padding(.top, 0)
+        .padding(.bottom, 48)
+        .frame(maxWidth: .infinity)
+        .background(Color(hex: "212121"))
     }
 }
 
-private struct ExperienceCard: View {
+// MARK: - ExploreCard
+
+private struct ExploreCard: View {
     let exp: Experience
-    @Environment(\.modelContext) private var modelContext
+    let onTap: () -> Void
     @Environment(UserService.self) private var userService
-    
+
     private var isEnabled: Bool {
         userService.isExperienceEnabled(exp.experience_ID)
     }
 
     var body: some View {
-        HStack(spacing: 12) {
-            // Icon with light grey background circle
-            Text(exp.img.isEmpty ? "🧩" : exp.img)
-                .font(.system(size: 28))
-                .frame(width: 48, height: 48)
-                .background(
-                    Circle()
-                        .fill(Color(.systemGray5))
-                )
-                .accessibilityHidden(true)
+        VStack(alignment: .leading, spacing: 8) {
+            Text(exp.title)
+                .font(.custom("Lexend-Regular", size: 22))
+                .fontWeight(.medium)
+                .foregroundStyle(.white)
+                .multilineTextAlignment(.leading)
+                .fixedSize(horizontal: false, vertical: true)
 
-            // Title, description, and toggle
-            VStack(alignment: .leading, spacing: 8) {
-                Text(exp.title)
-                    .font(.headline)
-                    .lineLimit(1)
-                Text(exp.descrip)
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
-                    .lineLimit(2)
-                
-                // Enable/Disable Toggle
-                HStack {
-                    Text(isEnabled ? "Enabled" : "Disabled")
-                        .font(.caption)
-                        .foregroundStyle(isEnabled ? .green : .secondary)
-                    
-                    Toggle("", isOn: Binding(
-                        get: { isEnabled },
-                        set: { _ in
-                            userService.toggleExperience(exp.experience_ID)
-                        }
-                    ))
-                    .toggleStyle(SwitchToggleStyle(tint: .black))
-                    .accessibilityLabel(isEnabled ? "Disable \(exp.title)" : "Enable \(exp.title)")
-                    
-                    Spacer()
+            Text(exp.descrip)
+                .font(.custom("Lexend-Regular", size: 15))
+                .foregroundStyle(Color(hex: "c0c0c0"))
+                .lineSpacing(2)
+                .lineLimit(2)
+                .multilineTextAlignment(.leading)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.leading, 20)
+        .padding(.trailing, 44)
+        .padding(.top, 18)
+        .padding(.bottom, 22)
+        .background(
+            RoundedRectangle(cornerRadius: 17, style: .continuous)
+                .fill(Color(hex: "373737"))
+        )
+        .overlay(alignment: .topLeading) {
+            Text(exp.img.isEmpty ? "🧩" : exp.img)
+                .font(.system(size: 30))
+                .shadow(color: .black.opacity(0.45), radius: 4, x: 0, y: 2)
+                .accessibilityHidden(true)
+                .offset(x: -6, y: -20)
+        }
+        .overlay(alignment: .trailing) {
+            Image(systemName: "chevron.right")
+                .font(.system(size: 20, weight: .medium))
+                .foregroundStyle(Color.white.opacity(0.35))
+                .padding(.trailing, 16)
+        }
+        .overlay(alignment: .bottomTrailing) {
+            ZStack {
+                Circle()
+                    .fill(Color(hex: "181818"))
+                    .frame(width: 40, height: 40)
+                Image(systemName: isEnabled ? "checkmark.circle.fill" : "plus.circle")
+                    .font(.system(size: 44, weight: .light))
+                    .foregroundStyle(isEnabled ? Color.brand : Color.white.opacity(0.35))
+                    .contentTransition(.symbolEffect(.replace))
+            }
+            .offset(x: 18, y: 12)
+            .onTapGesture {
+                withAnimation(.spring(response: 0.3)) {
+                    userService.toggleExperience(exp.experience_ID)
                 }
             }
-            
-            Spacer()
         }
-        .padding(14)
-        .background(
-            RoundedRectangle(cornerRadius: 14, style: .continuous)
-                .fill(Color(.systemGray6))
-        )
-        .opacity(isEnabled ? 1.0 : 0.6)
-        .contentShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .padding(.horizontal, 34)
+        .padding(.top, 24)
+        .padding(.bottom, 26)
+        .contentShape(RoundedRectangle(cornerRadius: 17, style: .continuous))
+        .onTapGesture { onTap() }
+        .accessibilityLabel(isEnabled ? "Disable \(exp.title)" : "Enable \(exp.title)")
     }
 }

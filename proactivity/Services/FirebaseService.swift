@@ -24,6 +24,7 @@ final class FirebaseService {
         let experienceTitle: String
         let experienceEmoji: String
         let result: String
+        let outputEmoji: String?
         let imageUrl: String?
         let generatedAt: String?
     }
@@ -285,8 +286,25 @@ final class FirebaseService {
                 continue
             }
 
-            // Create BasicOutput format matching existing app
-            let output = BasicOutput(style: "basic", message: result.result)
+            // Parse emoji and message from structured JSON result (strip code fences if present)
+            let outputEmoji: String?
+            let outputMessage: String
+            var jsonString = result.result.trimmingCharacters(in: .whitespacesAndNewlines)
+            if jsonString.hasPrefix("```") {
+                jsonString = jsonString
+                    .replacingOccurrences(of: "^```json?\\n?", with: "", options: .regularExpression)
+                    .replacingOccurrences(of: "\\n?```$", with: "", options: .regularExpression)
+                    .trimmingCharacters(in: .whitespacesAndNewlines)
+            }
+            if let data = jsonString.data(using: .utf8),
+               let parsed = try? JSONDecoder().decode(BasicOutput.self, from: data) {
+                outputEmoji = result.outputEmoji ?? parsed.emoji
+                outputMessage = parsed.message
+            } else {
+                outputEmoji = result.outputEmoji
+                outputMessage = result.result
+            }
+            let output = BasicOutput(style: "basic", emoji: outputEmoji, message: outputMessage)
 
             if let outputData = try? JSONEncoder().encode(output) {
                 _ = flowHistoryService.createHistoryEntry(

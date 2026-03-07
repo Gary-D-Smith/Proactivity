@@ -93,11 +93,17 @@ struct ExperienceButton: View {
                 return
             }
             
-            // Call Anthropic API
+            // Call Anthropic API (returns JSON: {"emoji": "...", "message": "..."})
             let response = try await anthropicService.createChatCompletion(prompt: flowSpec.prompt)
-            
-            // Create output in basic style
-            let basicOutput = BasicOutput(style: "basic", message: response)
+
+            // Parse structured JSON response from tool use (guaranteed clean JSON)
+            let basicOutput: BasicOutput
+            if let responseData = response.data(using: .utf8),
+               let parsed = try? JSONDecoder().decode(BasicOutput.self, from: responseData) {
+                basicOutput = parsed
+            } else {
+                basicOutput = BasicOutput(style: "basic", emoji: nil, message: response)
+            }
             let outputData = try JSONEncoder().encode(basicOutput)
             
             // Get current user

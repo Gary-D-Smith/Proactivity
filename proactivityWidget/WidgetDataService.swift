@@ -20,7 +20,8 @@ struct FlowHistoryWidgetData: Codable {
     let experienceID: UUID
     let experienceTitle: String
     let experienceEmoji: String
-    let outputMessage: String
+    let outputEmoji: String?       // AI-generated emoji per response; nil → show "📝"
+    let outputMessage: String      // Raw markdown (not stripped)
     let timeRun: Date
 }
 
@@ -48,6 +49,7 @@ class WidgetDataService {
         experienceID: UUID,
         experienceTitle: String,
         experienceEmoji: String,
+        outputEmoji: String?,
         outputMessage: String,
         timeRun: Date
     ) {
@@ -58,6 +60,7 @@ class WidgetDataService {
             experienceID: experienceID,
             experienceTitle: experienceTitle,
             experienceEmoji: experienceEmoji,
+            outputEmoji: outputEmoji,
             outputMessage: outputMessage,
             timeRun: timeRun
         )

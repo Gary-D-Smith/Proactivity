@@ -103,7 +103,8 @@ export interface FirestoreUserResult {
   experienceId: string;
   experienceTitle: string;
   experienceEmoji: string;
-  result: string;
+  result: string;           // Raw AI response JSON: {"emoji":"...","message":"..."}
+  outputEmoji?: string;     // Extracted from result for easy access
   imageUrl?: string;
   generatedAt: FirebaseFirestore.Timestamp;
   triggerType: TriggerType;
@@ -148,7 +149,8 @@ export interface AnthropicResponse {
   role: string;
   content: Array<{
     type: string;
-    text: string;
+    text?: string;
+    input?: Record<string, unknown>;
   }>;
   model: string;
   stop_reason: string;
