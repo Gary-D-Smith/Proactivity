@@ -111,7 +111,7 @@ struct ExploreView: View {
     // MARK: - Header
 
     private var headerSection: some View {
-        VStack(spacing: -6) {
+        VStack(spacing: -10) {
             Text("Explore")
                 .font(.custom("Lexend-Regular", size: 38).weight(.medium))
                 .foregroundStyle(.white)

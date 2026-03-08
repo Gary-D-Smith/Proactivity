@@ -97,7 +97,7 @@ struct FlowHistoryCard: View {
                     .frame(maxWidth: .infinity, alignment: .trailing)
                     .padding(.leading, 20)
                     .padding(.trailing, 36)
-                    .padding(.top, 32)
+                    .padding(.top, 12)
                     .padding(.bottom, 8)
 
                 // Output text — truncated to 3 lines
@@ -125,10 +125,10 @@ struct FlowHistoryCard: View {
                 .font(.custom("Lexend-Regular", size: 13))
                 .foregroundStyle(.white)
                 .lineLimit(1)
-                .padding(.horizontal, 14)
+                .padding(.horizontal, 8)
                 .padding(.vertical, 5)
                 .background(Color(hex: "444444"), in: RoundedRectangle(cornerRadius: 5))
-                .offset(x: 16, y: -14)
+                .offset(x: 16, y: -8)
         }
         .padding(.top, 14)
         .contentShape(RoundedRectangle(cornerRadius: 20, style: .continuous))

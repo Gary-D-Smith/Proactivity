@@ -20,6 +20,8 @@ struct HomeView: View {
     @Query(sort: \FlowHistory.timeRun, order: .reverse) private var flowHistory: [FlowHistory]
     @State private var runningExperienceID: UUID?
     @State private var isFetchingResults = false
+    @State private var selectedFlowHistory: FlowHistory?
+    @State private var selectedExperience: Experience?
 
     var enabledExperiences: [Experience] {
         experiences.filter { userService.isExperienceEnabled($0.experience_ID) }
@@ -50,12 +52,12 @@ struct HomeView: View {
         let hour = Calendar.current.component(.hour, from: Date())
         switch hour {
         case 0..<6:   return "😴"
-        case 6..<8:   return "☕"
+        case 6..<8:   return "☕️"
         case 8..<10:  return "🍳"
         case 10..<12: return "💼"
         case 12..<14: return "🥗"
         case 14..<17: return "💻"
-        case 17..<19: return "🍷"
+        case 17..<19: return "🥤"
         case 19..<22: return "🎉"
         default:      return "😴"
         }
@@ -66,7 +68,7 @@ struct HomeView: View {
         switch hour {
         case 5..<12: return "☀️"
         case 12..<17: return "🌤️"
-        case 17..<21: return "🌆"
+        case 17..<21: return "🌇"
         default:     return "🌙"
         }
     }
@@ -96,6 +98,15 @@ struct HomeView: View {
         .background(Color(hex: "212121"))
         .ignoresSafeArea(edges: .top)
         .toolbar(.hidden, for: .navigationBar)
+        .sheet(item: $selectedFlowHistory) { history in
+            FlowHistoryDetailSheet(
+                flowHistory: history,
+                experience: experiences.first { $0.experience_ID == history.experienceID }
+            )
+        }
+        .sheet(item: $selectedExperience) { exp in
+            ExperienceDetailSheet(exp: exp)
+        }
     }
 
     // MARK: - Parallax Background
@@ -128,7 +139,7 @@ struct HomeView: View {
                 Text(wildcardAnimalEmoji)
                     .font(.system(size: 90))
                     .rotationEffect(.degrees(20))
-                    .position(x: geo.size.width - 80, y: 220)
+                    .position(x: geo.size.width - 80, y: 225)
             }
             .clipped()
         }
@@ -187,7 +198,9 @@ struct HomeView: View {
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(alignment: .top, spacing: 12) {
                         ForEach(enabledExperiences, id: \.experience_ID) { exp in
-                            HomeRunButton(experience: exp, runningExperienceID: $runningExperienceID)
+                            HomeRunButton(experience: exp, runningExperienceID: $runningExperienceID) {
+                                selectedExperience = exp
+                            }
                         }
                     }
                     .padding(.horizontal, 22)
@@ -195,7 +208,7 @@ struct HomeView: View {
                 }
             }
         }
-        .padding(.top, 16)
+        .padding(.top, 0)
         .padding(.bottom, 16)
         .animation(.easeInOut(duration: 0.3), value: runningExperienceID)
     }
@@ -247,10 +260,13 @@ struct HomeView: View {
                         .padding(.vertical, 20)
                 } else {
                     ForEach(userFlowHistory, id: \.historyID) { history in
-                        FlowHistoryCard(
-                            flowHistory: history,
-                            experience: experiences.first { $0.experience_ID == history.experienceID }
-                        )
+                        Button { selectedFlowHistory = history } label: {
+                            FlowHistoryCard(
+                                flowHistory: history,
+                                experience: experiences.first { $0.experience_ID == history.experienceID }
+                            )
+                        }
+                        .buttonStyle(.plain)
                         .padding(.horizontal, 22)
                         .transition(.opacity)
                     }
@@ -287,6 +303,7 @@ struct HomeView: View {
 private struct HomeRunButton: View {
     let experience: Experience
     @Binding var runningExperienceID: UUID?
+    var onCardTap: () -> Void
     @Environment(AnthropicService.self) private var anthropicService
     @Environment(FlowHistoryService.self) private var flowHistoryService
     @Environment(UserService.self) private var userService
@@ -334,9 +351,11 @@ private struct HomeRunButton: View {
             .disabled(isRunning)
             .padding(.bottom, 12)
         }
-        .frame(width: 108)
+        .frame(width: 130)
         .frame(minHeight: 118, maxHeight: .infinity)
         .background(Color(hex: "4b4b4b"), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+        .contentShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+        .onTapGesture { onCardTap() }
     }
 
     private func runExperience() async {
