@@ -10,6 +10,20 @@ import SwiftData
 import CoreLocation
 import MapKit
 
+// MARK: - Sheet
+
+private enum HomeSheet: Identifiable {
+    case flowHistory(FlowHistory)
+    case experience(Experience)
+
+    var id: String {
+        switch self {
+        case .flowHistory(let h): return "history-\(h.historyID)"
+        case .experience(let e): return "experience-\(e.experience_ID)"
+        }
+    }
+}
+
 struct HomeView: View {
     @Environment(\.modelContext) private var modelContext
     @Environment(UserService.self) private var userService
@@ -22,8 +36,12 @@ struct HomeView: View {
     @Query(sort: \FlowHistory.timeRun, order: .reverse) private var flowHistory: [FlowHistory]
     @State private var runningExperienceID: UUID?
     @State private var isRefreshing = false
-    @State private var selectedFlowHistory: FlowHistory?
-    @State private var selectedExperience: Experience?
+    @State private var activeSheet: HomeSheet?
+    @Binding var deepLinkFlowHistoryID: UUID?
+
+    init(deepLinkFlowHistoryID: Binding<UUID?> = .constant(nil)) {
+        _deepLinkFlowHistoryID = deepLinkFlowHistoryID
+    }
 
     var enabledExperiences: [Experience] {
         experiences.filter { userService.isExperienceEnabled($0.experience_ID) }
@@ -104,14 +122,22 @@ struct HomeView: View {
         .background(Color(hex: "212121"))
         .ignoresSafeArea(edges: .top)
         .toolbar(.hidden, for: .navigationBar)
-        .sheet(item: $selectedFlowHistory) { history in
-            FlowHistoryDetailSheet(
-                flowHistory: history,
-                experience: experiences.first { $0.experience_ID == history.experienceID }
-            )
+        .sheet(item: $activeSheet) { sheet in
+            switch sheet {
+            case .flowHistory(let history):
+                FlowHistoryDetailSheet(
+                    flowHistory: history,
+                    experience: experiences.first { $0.experience_ID == history.experienceID }
+                )
+            case .experience(let exp):
+                ExperienceDetailSheet(exp: exp)
+            }
         }
-        .sheet(item: $selectedExperience) { exp in
-            ExperienceDetailSheet(exp: exp)
+        .onChange(of: deepLinkFlowHistoryID) { _, newID in
+            guard let id = newID,
+                  let history = flowHistory.first(where: { $0.historyID == id }) else { return }
+            activeSheet = .flowHistory(history)
+            deepLinkFlowHistoryID = nil
         }
     }
 
@@ -231,7 +257,7 @@ struct HomeView: View {
                     HStack(alignment: .top, spacing: 12) {
                         ForEach(enabledExperiences, id: \.experience_ID) { exp in
                             HomeRunButton(experience: exp, runningExperienceID: $runningExperienceID) {
-                                selectedExperience = exp
+                                activeSheet = .experience(exp)
                             }
                         }
                     }
@@ -278,7 +304,7 @@ struct HomeView: View {
                         .padding(.vertical, 20)
                 } else {
                     ForEach(userFlowHistory, id: \.historyID) { history in
-                        Button { selectedFlowHistory = history } label: {
+                        Button { activeSheet = .flowHistory(history) } label: {
                             FlowHistoryCard(
                                 flowHistory: history,
                                 experience: experiences.first { $0.experience_ID == history.experienceID }

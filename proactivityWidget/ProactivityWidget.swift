@@ -73,18 +73,21 @@ struct FlowHistoryWidgetEntryView: View {
     @Environment(\.widgetFamily) var family
 
     var body: some View {
-        if let flowHistory = entry.flowHistory {
-            switch flowHistory.widgetType ?? "text" {
-            case "map":
-                MapPinWidgetView(flowHistory: flowHistory, family: family)
-            case "photo":
-                PhotoWidgetView(flowHistory: flowHistory, family: family)
-            default:
-                FlowHistoryWidgetView(flowHistory: flowHistory, family: family)
+        Group {
+            if let flowHistory = entry.flowHistory {
+                switch flowHistory.widgetType ?? "text" {
+                case "map":
+                    MapPinWidgetView(flowHistory: flowHistory, family: family)
+                case "photo":
+                    PhotoWidgetView(flowHistory: flowHistory, family: family)
+                default:
+                    FlowHistoryWidgetView(flowHistory: flowHistory, family: family)
+                }
+            } else {
+                EmptyStateView(family: family)
             }
-        } else {
-            EmptyStateView(family: family)
         }
+        .widgetURL(entry.flowHistory.flatMap { URL(string: "proactivity://flow/\($0.historyID)") })
     }
 }
 

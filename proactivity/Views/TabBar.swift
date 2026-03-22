@@ -39,11 +39,12 @@ enum Tab {
 
 struct TabBar: View {
     @State private var selectedTab: Tab = .home
-    
+    @State private var deepLinkFlowHistoryID: UUID?
+
     var body: some View {
         TabView(selection: $selectedTab) {
             NavigationStack {
-                HomeView()
+                HomeView(deepLinkFlowHistoryID: $deepLinkFlowHistoryID)
             }
             .tint(.brand)
             .tag(Tab.home)
@@ -73,6 +74,14 @@ struct TabBar: View {
             }
         }
         .tint(.brandGreen)
+        .onOpenURL { url in
+            guard url.scheme == "proactivity",
+                  url.host == "flow",
+                  let idString = url.pathComponents.dropFirst().first,
+                  let uuid = UUID(uuidString: idString) else { return }
+            selectedTab = .home
+            deepLinkFlowHistoryID = uuid
+        }
         .overlay(alignment: .top) {
             LinearGradient(
                 colors: [Color.black.opacity(0.55), Color.clear],
