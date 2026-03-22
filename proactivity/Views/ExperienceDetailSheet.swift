@@ -13,7 +13,10 @@ struct ExperienceDetailSheet: View {
     let exp: Experience
 
     @Environment(UserService.self) private var userService
+    @Environment(\.firebaseService) private var firebaseService
+    @Environment(\.pushNotificationService) private var pushNotificationService
     @Query private var allHistory: [FlowHistory]
+    @State private var highlightedSource: Int?
 
     init(exp: Experience) {
         self.exp = exp
@@ -59,17 +62,27 @@ struct ExperienceDetailSheet: View {
         }
     }
 
-    /// Decoded from the most recent FlowHistory run
-    private var liveOutput: String? {
-        guard let history = allHistory.first,
-              let outputString = history.getOutputAsString() else { return nil }
-        if let basic = try? history.getOutputAsJSON(BasicOutput.self) {
+    /// Decoded and parsed from the most recent FlowHistory run.
+    /// richBody keeps `## headings` and `**bold**` for rendering with AppMarkdownText.
+    /// shareBody is fully plain text for sharing/copying.
+    private var liveOutput: (richBody: String, shareBody: String, sources: [BasicOutput.Source])? {
+        guard let history = allHistory.first else { return nil }
+        let basic = try? history.getOutputAsJSON(BasicOutput.self)
+        let rawMessage: String
+        if let basic {
             if let nested = try? JSONDecoder().decode(BasicOutput.self, from: basic.message.data(using: .utf8) ?? Data()) {
-                return cleanMarkdown(nested.message)
+                rawMessage = nested.message
+            } else {
+                rawMessage = basic.message
             }
-            return cleanMarkdown(basic.message)
+        } else if let str = history.getOutputAsString() {
+            rawMessage = str
+        } else {
+            return nil
         }
-        return cleanMarkdown(outputString)
+        let richBody = prepareRichBody(rawMessage)
+        let shareBody = preparePlainBody(rawMessage)
+        return (richBody: richBody, shareBody: shareBody, sources: basic?.sources ?? [])
     }
 
     /// Fallback example from the experience's seeded exampleJSON
@@ -79,9 +92,24 @@ struct ExperienceDetailSheet: View {
         return spec.body
     }
 
-    private func cleanMarkdown(_ text: String) -> String {
-        var s = text
-        s = s.replacingOccurrences(of: #"^#{1,6}\s+"#, with: "", options: .regularExpression)
+    /// Strips HTML/cite tags and leading title; preserves `## headings` and `**bold**` for rendering.
+    private func prepareRichBody(_ text: String) -> String {
+        var s = stripLeadingTitle(text)
+        s = s.replacingOccurrences(of: #"<[^>]+>"#, with: "", options: .regularExpression)
+        s = s.replacingOccurrences(of: #"\n{3,}"#, with: "\n\n", options: .regularExpression)
+        return s.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    /// Strips all markdown and HTML to plain readable text for sharing.
+    private func preparePlainBody(_ text: String) -> String {
+        return parseAIOutput(plainClean(text)).body
+    }
+
+    private func plainClean(_ text: String) -> String {
+        var s = stripLeadingTitle(text)
+        if let regex = try? NSRegularExpression(pattern: #"^#{1,6}\s+"#, options: .anchorsMatchLines) {
+            s = regex.stringByReplacingMatches(in: s, range: NSRange(s.startIndex..., in: s), withTemplate: "")
+        }
         s = s.replacingOccurrences(of: #"\*\*([^*]+)\*\*"#, with: "$1", options: .regularExpression)
         s = s.replacingOccurrences(of: #"(?<!\*)\*([^*]+)\*(?!\*)"#, with: "$1", options: .regularExpression)
         s = s.replacingOccurrences(of: #"\n{3,}"#, with: "\n\n", options: .regularExpression)
@@ -99,45 +127,47 @@ struct ExperienceDetailSheet: View {
                 VStack(spacing: 0) {
                     dragHandle
 
-                    ScrollView {
-                        VStack(spacing: 0) {
-                            // Space so content clears the hanging emoji bottom half
-                            Color.clear.frame(height: 44)
-
-                            // Title + Description + Pills
+                    ScrollViewReader { proxy in
+                        ScrollView {
                             VStack(spacing: 0) {
-                                Text(exp.title)
-                                    .font(.custom("Lexend-Regular", size: 28).weight(.medium))
-                                    .foregroundStyle(.white)
-                                    .multilineTextAlignment(.center)
-                                    .padding(.top, 10)
+                                // Space so content clears the hanging emoji bottom half
+                                Color.clear.frame(height: 44)
 
-                                Text(exp.descrip)
-                                    .font(.custom("Lexend-Regular", size: 17))
-                                    .italic()
-                                    .foregroundStyle(Color(hex: "c0c0c0"))
-                                    .multilineTextAlignment(.center)
-                                    .lineSpacing(3)
-                                    .fixedSize(horizontal: false, vertical: true)
-                                    .padding(.top, 14)
+                                // Title + Description + Pills
+                                VStack(spacing: 0) {
+                                    Text(exp.title)
+                                        .font(.custom("Lexend-Regular", size: 28).weight(.medium))
+                                        .foregroundStyle(.white)
+                                        .multilineTextAlignment(.center)
+                                        .padding(.top, 10)
 
-                                schedulePill
-                                    .padding(.top, 20)
+                                    Text(exp.descrip)
+                                        .font(.custom("Lexend-Regular", size: 17))
+                                        .italic()
+                                        .foregroundStyle(Color(hex: "c0c0c0"))
+                                        .multilineTextAlignment(.center)
+                                        .lineSpacing(3)
+                                        .fixedSize(horizontal: false, vertical: true)
+                                        .padding(.top, 14)
 
-                                toggleRow
-                                    .padding(.top, 20)
+                                    schedulePill
+                                        .padding(.top, 20)
+
+                                    toggleRow
+                                        .padding(.top, 20)
+                                }
+                                .padding(.horizontal, 40)
+
+                                // Output Section
+                                outputSection(proxy: proxy)
+                                    .padding(.top, 48)
+                                    .padding(.horizontal, 22)
+                                    .padding(.bottom, 80)
                             }
-                            .padding(.horizontal, 40)
-
-                            // Output Section
-                            outputSection
-                                .padding(.top, 48)
-                                .padding(.horizontal, 22)
-                                .padding(.bottom, 80)
                         }
+                        .scrollContentBackground(.hidden)
+                        .background(Color.clear)
                     }
-                    .scrollContentBackground(.hidden)
-                    .background(Color.clear)
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .background(Color(hex: "1a1a1a"))
@@ -186,8 +216,13 @@ struct ExperienceDetailSheet: View {
                 isOn: Binding(
                     get: { isEnabled },
                     set: { _ in
-                        withAnimation(.spring(response: 0.3)) {
-                            userService.toggleExperience(exp.experience_ID)
+                        Task {
+                            await userService.toggleExperienceWithSync(
+                                exp.experience_ID,
+                                experience: exp,
+                                firebaseService: firebaseService,
+                                pushService: pushNotificationService
+                            )
                         }
                     }
                 )
@@ -205,12 +240,15 @@ struct ExperienceDetailSheet: View {
         .padding(.top, 4)
     }
 
-    private var outputSection: some View {
-        let message = liveOutput
-        let fallback = exampleOutput
-        let isExample = message == nil && fallback != nil
-        let displayText = message ?? fallback
-        let tabLabel = "Sample"
+    private func outputSection(proxy: ScrollViewProxy) -> some View {
+        let parsed = liveOutput
+        let fallbackText = exampleOutput
+        let isExample = parsed == nil && fallbackText != nil
+        let displayBody = parsed?.richBody ?? fallbackText
+        let sources = parsed?.sources ?? []
+        let sourceLinks = sources.enumerated().compactMap { idx, s in
+            URL(string: s.url).map { (num: idx + 1, title: s.title, url: $0) }
+        }
 
         return ZStack(alignment: .topLeading) {
             // Dashed border box
@@ -222,16 +260,23 @@ struct ExperienceDetailSheet: View {
                 .opacity(0.6)
 
             VStack(alignment: .leading, spacing: 0) {
-                if let text = displayText {
-                    Text(text)
-                        .font(.custom("Lexend-Regular", size: 14))
-                        .foregroundStyle(isExample ? Color(hex: "c0c0c0") : .white)
-                        .lineSpacing(4)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .padding(.horizontal, 20)
-                        .padding(.top, 32)
-                        .padding(.bottom, 20)
+                if let body = displayBody {
+                    AppMarkdownText(
+                        text: body,
+                        fontSize: 14,
+                        color: isExample ? Color(hex: "c0c0c0") : .white,
+                        onCitationTap: parsed != nil ? { num in
+                            withAnimation { proxy.scrollTo("exp-source-\(num)", anchor: .center) }
+                            highlightedSource = num
+                            Task {
+                                try? await Task.sleep(nanoseconds: 1_500_000_000)
+                                highlightedSource = nil
+                            }
+                        } : nil
+                    )
+                    .padding(.horizontal, 20)
+                    .padding(.top, 32)
+                    .padding(.bottom, sourceLinks.isEmpty ? 20 : 12)
                 } else {
                     OutputSkeletonView()
                         .padding(.horizontal, 20)
@@ -239,11 +284,55 @@ struct ExperienceDetailSheet: View {
                         .padding(.bottom, 20)
                 }
 
+                // Sources — only shown for live output with web-search citations
+                if !sourceLinks.isEmpty {
+                    Rectangle()
+                        .fill(Color(hex: "333333"))
+                        .frame(height: 1)
+                        .padding(.horizontal, 20)
+
+                    Text("Sources")
+                        .font(.custom("Lexend-Regular", size: 11))
+                        .foregroundStyle(Color(hex: "6d6d6d"))
+                        .padding(.horizontal, 20)
+                        .padding(.top, 10)
+
+                    VStack(alignment: .leading, spacing: 2) {
+                        ForEach(sourceLinks, id: \.url) { source in
+                            Link(destination: source.url) {
+                                HStack(spacing: 5) {
+                                    Text("[\(source.num)]")
+                                        .font(.custom("Lexend-Regular", size: 10))
+                                        .foregroundStyle(Color.brand.opacity(0.7))
+                                    Image(systemName: "arrow.up.right.square")
+                                        .font(.system(size: 10, weight: .medium))
+                                    Text(source.title)
+                                        .font(.custom("Lexend-Regular", size: 12))
+                                        .lineLimit(1)
+                                }
+                                .foregroundStyle(Color.brand)
+                            }
+                            .padding(.vertical, 5)
+                            .padding(.horizontal, 8)
+                            .background(
+                                RoundedRectangle(cornerRadius: 6, style: .continuous)
+                                    .fill(highlightedSource == source.num
+                                          ? Color.brand.opacity(0.15) : Color.clear)
+                            )
+                            .animation(.easeInOut(duration: 0.35), value: highlightedSource)
+                            .id("exp-source-\(source.num)")
+                        }
+                    }
+                    .padding(.horizontal, 12)
+                    .padding(.top, 4)
+                    .padding(.bottom, 16)
+                }
+
                 // Share button row — only for live output
-                if let text = message {
+                if let shareText = parsed?.shareBody {
                     HStack {
                         Spacer()
-                        ShareLink(item: text) {
+                        ShareLink(item: shareText) {
                             Text("Share")
                                 .font(.custom("Lexend-Regular", size: 11))
                                 .foregroundStyle(.white)
@@ -267,7 +356,7 @@ struct ExperienceDetailSheet: View {
             }
         }
         .overlay(alignment: .topLeading) {
-            Text(tabLabel)
+            Text("Sample")
                 .font(.custom("Lexend-Regular", size: 13))
                 .foregroundStyle(.white)
                 .padding(.horizontal, 14)

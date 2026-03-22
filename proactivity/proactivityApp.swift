@@ -65,6 +65,7 @@ struct proactivityApp: App {
                 .environment(\.firebaseService, firebaseService)
                 .environment(\.pushNotificationService, pushNotificationService)
                 .environment(\.processingStateService, processingStateService)
+                .environment(\.locationService, locationService)
                 .task {
                     await setupServices()
                 }
@@ -73,6 +74,9 @@ struct proactivityApp: App {
                         Task {
                             await locationService?.updateAndPushContext()
                         }
+                        locationService?.startPeriodicUpdates()
+                    } else if newPhase == .background {
+                        locationService?.stopPeriodicUpdates()
                     }
                 }
         }
@@ -117,6 +121,17 @@ struct proactivityApp: App {
             location.requestPermission()
             self.locationService = location
             await location.updateAndPushContext()
+            location.startPeriodicUpdates()
+
+            // Sync all experiences to Firebase on startup (idempotent upsert)
+            Task {
+                if let allExperiences = try? context.fetch(FetchDescriptor<Experience>()) {
+                    for experience in allExperiences {
+                        try? await firebase.syncExperience(experience)
+                    }
+                    print("[Startup] Synced \(allExperiences.count) experiences to Firebase")
+                }
+            }
         }
 
         // Sync enabled experiences to widget App Group

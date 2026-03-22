@@ -18,6 +18,12 @@ struct BasicOutput: Codable {
     let style: String
     let emoji: String?
     let message: String
+    let sources: [Source]?
+
+    struct Source: Codable {
+        let title: String
+        let url: String
+    }
 
     // Custom decoder so AI responses without a "style" field still parse correctly
     init(from decoder: Decoder) throws {
@@ -25,12 +31,14 @@ struct BasicOutput: Codable {
         style   = (try? c.decode(String.self, forKey: .style)) ?? "basic"
         emoji   = try? c.decode(String.self, forKey: .emoji)
         message = try c.decode(String.self, forKey: .message)
+        sources = try? c.decode([Source].self, forKey: .sources)
     }
 
-    init(style: String = "basic", emoji: String? = nil, message: String) {
+    init(style: String = "basic", emoji: String? = nil, message: String, sources: [Source]? = nil) {
         self.style   = style
         self.emoji   = emoji
         self.message = message
+        self.sources = sources
     }
 }
 
@@ -60,10 +68,23 @@ struct FlowHistoryCard: View {
 
     private func cleanMarkdown(_ text: String) -> String {
         var s = text
-        s = s.replacingOccurrences(of: #"^#{1,6}\s+"#, with: "", options: .regularExpression)
+        // Strip leading title line
+        if let match = s.range(of: #"^([^#\n][^\n]{2,120})\n\n"#, options: .regularExpression) {
+            let candidate = String(s[match]).trimmingCharacters(in: .whitespacesAndNewlines)
+            if !candidate.hasSuffix(".") && !candidate.hasSuffix("?") && !candidate.hasSuffix("!") && !candidate.hasSuffix(":") {
+                s.removeSubrange(match)
+            }
+        }
+        // Strip ## headings per line
+        if let regex = try? NSRegularExpression(pattern: #"^#{1,6}\s+"#, options: .anchorsMatchLines) {
+            s = regex.stringByReplacingMatches(in: s, range: NSRange(s.startIndex..., in: s), withTemplate: "")
+        }
         s = s.replacingOccurrences(of: #"\*\*([^*]+)\*\*"#, with: "$1", options: .regularExpression)
         s = s.replacingOccurrences(of: #"(?<!\*)\*([^*]+)\*(?!\*)"#, with: "$1", options: .regularExpression)
         s = s.replacingOccurrences(of: #"\n{3,}"#, with: "\n\n", options: .regularExpression)
+        // Strip HTML tags and citation markers
+        s = s.replacingOccurrences(of: #"<[^>]+>"#, with: "", options: .regularExpression)
+        s = s.replacingOccurrences(of: #"\[\[\d+\]\]"#, with: "", options: .regularExpression)
         return s.trimmingCharacters(in: .whitespacesAndNewlines)
     }
 

@@ -22,10 +22,12 @@ struct TriggerSpec: Codable {
 struct FlowSpec: Codable {
     let prompt: String
     let contextDependencies: [String]?
+    let needsWebSearch: Bool?
 
-    init(prompt: String, contextDependencies: [String]? = nil) {
+    init(prompt: String, contextDependencies: [String]? = nil, needsWebSearch: Bool? = nil) {
         self.prompt = prompt
         self.contextDependencies = contextDependencies
+        self.needsWebSearch = needsWebSearch
     }
 }
 struct OutputSpec: Codable { let theme: String; let widget: String? }
@@ -67,7 +69,7 @@ func seedDefaultExperiences(context: ModelContext) {
         for existingExp in existingExperiences {
             if let defaultExp = buttonExperiences.first(where: { $0.title == existingExp.title }) {
                 existingExp.triggerJSON = Data.from(TriggerSpec(type: "button"))
-                existingExp.flowJSON = Data.from(FlowSpec(prompt: defaultExp.prompt))
+                existingExp.flowJSON = Data.from(FlowSpec(prompt: defaultExp.prompt, needsWebSearch: true))
                 existingExp.updatedAt = .now
             }
         }
@@ -79,7 +81,7 @@ func seedDefaultExperiences(context: ModelContext) {
                 descrip: defaultExp.descrip,
                 img: defaultExp.img,
                 triggerJSON: Data.from(TriggerSpec(type: "button")),
-                flowJSON: Data.from(FlowSpec(prompt: defaultExp.prompt)),
+                flowJSON: Data.from(FlowSpec(prompt: defaultExp.prompt, needsWebSearch: true)),
                 creator_ID: UUID(),
                 outputSpecsJSON: Data.from(OutputSpec(theme: defaultExp.theme, widget: defaultExp.widget)),
                 exampleJSON: Data.from(ExampleSpec(title: "\(defaultExp.title) Digest", body: defaultExp.descrip, image: nil))

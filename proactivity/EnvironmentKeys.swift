@@ -45,3 +45,16 @@ extension EnvironmentValues {
         set { self[PushNotificationServiceKey.self] = newValue }
     }
 }
+
+// MARK: - LocationService Environment Key
+
+private struct LocationServiceKey: EnvironmentKey {
+    static let defaultValue: LocationService? = nil
+}
+
+extension EnvironmentValues {
+    var locationService: LocationService? {
+        get { self[LocationServiceKey.self] }
+        set { self[LocationServiceKey.self] = newValue }
+    }
+}

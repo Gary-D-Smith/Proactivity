@@ -91,12 +91,52 @@ struct FlowHistoryWidgetView: View {
     private var hPad: CGFloat { family == .systemSmall ? 4 : family == .systemMedium ? 8 : 16 }
     private var vPad: CGFloat { family == .systemSmall ? 2 : family == .systemMedium ? 5 : 14 }
 
-    // Parse markdown once — AttributedString handles **bold** and *italic*
+    // Clean and render markdown — matches the app's AppMarkdownText behaviour:
+    // leading title stripped, ## headings bolded (same size for widget constraints),
+    // **bold** / *italic* rendered inline, HTML/cite tags removed.
     private var parsedMessage: AttributedString {
-        (try? AttributedString(
-            markdown: flowHistory.outputMessage,
+        var text = flowHistory.outputMessage
+
+        // Strip leading title (first non-empty line followed by a blank line,
+        // not ending with sentence punctuation)
+        var lines = text.components(separatedBy: "\n")
+        if let titleIdx = lines.firstIndex(where: { !$0.trimmingCharacters(in: .whitespaces).isEmpty }) {
+            let titleLine = lines[titleIdx].trimmingCharacters(in: .whitespaces)
+            let nextIdx = titleIdx + 1
+            let followedByBlank = nextIdx < lines.count && lines[nextIdx].trimmingCharacters(in: .whitespaces).isEmpty
+            let looksLikeTitle = titleLine.count <= 120
+                && !titleLine.hasPrefix("##")
+                && !titleLine.hasPrefix("-")
+                && !titleLine.hasSuffix(".")
+                && !titleLine.hasSuffix("?")
+                && !titleLine.hasSuffix("!")
+            if followedByBlank && looksLikeTitle {
+                lines.removeSubrange(titleIdx...nextIdx)
+                text = lines.joined(separator: "\n")
+            }
+        }
+
+        // Convert ## heading lines → **bold content** (same size, bold weight)
+        if let headingRegex = try? NSRegularExpression(pattern: #"^#{1,6}\s+(.*)"#, options: .anchorsMatchLines) {
+            text = headingRegex.stringByReplacingMatches(
+                in: text,
+                range: NSRange(text.startIndex..., in: text),
+                withTemplate: "**$1**"
+            )
+        }
+
+        // Strip HTML tags (<cite>, <a>, etc.) keeping inner text
+        if let aRegex = try? NSRegularExpression(pattern: #"<a\s+href="[^"]*"[^>]*>([^<]+)</a>"#) {
+            text = aRegex.stringByReplacingMatches(in: text, range: NSRange(text.startIndex..., in: text), withTemplate: "$1")
+        }
+        text = text.replacingOccurrences(of: #"<[^>]+>"#, with: "", options: .regularExpression)
+        // Strip citation markers [[N]] — app-only interactivity, not needed in widget
+        text = text.replacingOccurrences(of: #"\[\[\d+\]\]"#, with: "", options: .regularExpression)
+
+        return (try? AttributedString(
+            markdown: text,
             options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace)
-        )) ?? AttributedString(flowHistory.outputMessage)
+        )) ?? AttributedString(text)
     }
 
     // Full text at a given size — fixedSize so ViewThatFits can measure its natural height

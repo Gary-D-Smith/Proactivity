@@ -15,6 +15,7 @@ final class LocationService: NSObject {
     private let locationManager = CLLocationManager()
     private var continuation: CheckedContinuation<CLLocation?, Never>?
     private var userId: String?
+    private var timer: Timer?
 
     private(set) var authorizationStatus: CLAuthorizationStatus = .notDetermined
     private(set) var lastLocation: CLLocation?
@@ -24,6 +25,9 @@ final class LocationService: NSObject {
         locationManager.delegate = self
         locationManager.desiredAccuracy = kCLLocationAccuracyHundredMeters
         authorizationStatus = locationManager.authorizationStatus
+        // Seed from the device's cached last-known location so button experiences
+        // have coordinates immediately without waiting for a new fix.
+        lastLocation = locationManager.location
     }
 
     func configure(userId: String) {
@@ -32,6 +36,20 @@ final class LocationService: NSObject {
 
     func requestPermission() {
         locationManager.requestWhenInUseAuthorization()
+    }
+
+    func startPeriodicUpdates(interval: TimeInterval = 15 * 60) {
+        timer?.invalidate()
+        timer = Timer.scheduledTimer(withTimeInterval: interval, repeats: true) { [weak self] _ in
+            Task { @MainActor [weak self] in
+                await self?.updateAndPushContext()
+            }
+        }
+    }
+
+    func stopPeriodicUpdates() {
+        timer?.invalidate()
+        timer = nil
     }
 
     /// Get a one-shot location fix and push to Firestore
@@ -98,6 +116,12 @@ extension LocationService: CLLocationManagerDelegate {
     nonisolated func locationManagerDidChangeAuthorization(_ manager: CLLocationManager) {
         Task { @MainActor in
             authorizationStatus = manager.authorizationStatus
+            // Push context immediately when permission is granted so Firestore
+            // has fresh location data even if authorization came in after startup.
+            if manager.authorizationStatus == .authorizedWhenInUse ||
+               manager.authorizationStatus == .authorizedAlways {
+                await updateAndPushContext()
+            }
         }
     }
 }

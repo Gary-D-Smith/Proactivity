@@ -13,6 +13,8 @@ import SwiftData
 struct ExploreView: View {
     @Environment(\.modelContext) private var modelContext
     @Environment(UserService.self) private var userService
+    @Environment(\.firebaseService) private var firebaseService
+    @Environment(\.pushNotificationService) private var pushNotificationService
     @Query(sort: \Experience.title, order: .forward) private var experiences: [Experience]
     @State private var selectedExperience: Experience?
 
@@ -44,6 +46,8 @@ struct ExploreView: View {
         .sheet(item: $selectedExperience) { exp in
             ExperienceDetailSheet(exp: exp)
                 .environment(userService)
+                .environment(\.firebaseService, firebaseService)
+                .environment(\.pushNotificationService, pushNotificationService)
         }
     }
 
@@ -170,6 +174,8 @@ private struct ExploreCard: View {
     let exp: Experience
     let onTap: () -> Void
     @Environment(UserService.self) private var userService
+    @Environment(\.firebaseService) private var firebaseService
+    @Environment(\.pushNotificationService) private var pushNotificationService
 
     private var isEnabled: Bool {
         userService.isExperienceEnabled(exp.experience_ID)
@@ -225,8 +231,13 @@ private struct ExploreCard: View {
             }
             .offset(x: 18, y: 12)
             .onTapGesture {
-                withAnimation(.spring(response: 0.3)) {
-                    userService.toggleExperience(exp.experience_ID)
+                Task {
+                    await userService.toggleExperienceWithSync(
+                        exp.experience_ID,
+                        experience: exp,
+                        firebaseService: firebaseService,
+                        pushService: pushNotificationService
+                    )
                 }
             }
         }

@@ -7,6 +7,7 @@
 
 import SwiftUI
 import SwiftData
+import CoreLocation
 
 struct HomeView: View {
     @Environment(\.modelContext) private var modelContext
@@ -19,7 +20,7 @@ struct HomeView: View {
     @Query private var experiences: [Experience]
     @Query(sort: \FlowHistory.timeRun, order: .reverse) private var flowHistory: [FlowHistory]
     @State private var runningExperienceID: UUID?
-    @State private var isFetchingResults = false
+    @State private var isRefreshing = false
     @State private var selectedFlowHistory: FlowHistory?
     @State private var selectedExperience: Experience?
 
@@ -74,7 +75,7 @@ struct HomeView: View {
     }
 
     private var wildcardAnimalEmoji: String {
-        let animals = ["🐶", "🐱", "🦊", "🐻", "🐼", "🐨", "🦁", "🐯", "🦝", "🦄", "🐸", "🦋", "🐙", "🦜", "🐧", "🦩"]
+        let animals = ["🐶", "🐱", "🦊", "🐻", "🐼", "🐨", "🦁", "🐯", "🦉", "🦄", "🐸", "🦋", "🐢", "🦜", "🐧", "🦩"]
         let day = Calendar.current.ordinality(of: .day, in: .year, for: Date()) ?? 1
         return animals[day % animals.count]
     }
@@ -94,6 +95,10 @@ struct HomeView: View {
                     cardsSection
                 }
             }
+            .refreshable {
+                await fetchFirebaseResults()
+            }
+            .tint(.white)
         }
         .background(Color(hex: "212121"))
         .ignoresSafeArea(edges: .top)
@@ -165,11 +170,20 @@ struct HomeView: View {
     // MARK: - Divider
 
     private var dividerSection: some View {
-        Image("section-divider")
-            .resizable()
-            .scaledToFill()
-            .frame(height: 80)
-            .clipped()
+        ZStack {
+            Image("section-divider")
+                .resizable()
+                .scaledToFill()
+                .frame(height: 80)
+                .clipped()
+
+            ProgressView()
+                .scaleEffect(1.25)
+                .tint(Color(hex: "6d6d6d"))
+                .opacity(isRefreshing ? 1 : 0)
+                .scaleEffect(isRefreshing ? 1 : 0.4)
+                .animation(.spring(response: 0.4, dampingFraction: 0.6), value: isRefreshing)
+        }
     }
 
     // MARK: - Cards Section
@@ -217,10 +231,9 @@ struct HomeView: View {
 
     private var pastFlowsSection: some View {
         VStack(alignment: .leading, spacing: 12) {
-            HStack {
-                Spacer()
-
-                if !userFlowHistory.isEmpty {
+            if !userFlowHistory.isEmpty {
+                HStack {
+                    Spacer()
                     Button(action: { clearFlowHistory() }) {
                         Text("Clear")
                             .font(.custom("Lexend-Regular", size: 13))
@@ -228,22 +241,8 @@ struct HomeView: View {
                     }
                     .buttonStyle(.plain)
                 }
-
-                Button(action: { Task { await fetchFirebaseResults() } }) {
-                    if isFetchingResults {
-                        ProgressView()
-                            .scaleEffect(0.75)
-                            .tint(.white)
-                    } else {
-                        Image(systemName: "arrow.clockwise")
-                            .font(.system(size: 15, weight: .medium))
-                            .foregroundStyle(Color(hex: "6d6d6d"))
-                    }
-                }
-                .buttonStyle(.plain)
-                .disabled(isFetchingResults)
+                .padding(.horizontal, 22)
             }
-            .padding(.horizontal, 22)
 
             LazyVStack(spacing: 24) {
                 if runningExperienceID != nil {
@@ -282,8 +281,13 @@ struct HomeView: View {
 
     private func fetchFirebaseResults() async {
         guard let firebase = firebaseService else { return }
-        isFetchingResults = true
-        defer { isFetchingResults = false }
+        isRefreshing = true
+        defer {
+            Task { @MainActor in
+                try? await Task.sleep(nanoseconds: 1_200_000_000)
+                isRefreshing = false
+            }
+        }
         do {
             let results = try await firebase.fetchLatestResults()
             print("Fetched \(results.count) results from Firebase")
@@ -307,6 +311,7 @@ private struct HomeRunButton: View {
     @Environment(AnthropicService.self) private var anthropicService
     @Environment(FlowHistoryService.self) private var flowHistoryService
     @Environment(UserService.self) private var userService
+    @Environment(\.locationService) private var locationService
 
     private var isRunning: Bool { runningExperienceID == experience.experience_ID }
 
@@ -361,9 +366,23 @@ private struct HomeRunButton: View {
     private func runExperience() async {
         defer { Task { @MainActor in runningExperienceID = nil } }
         do {
-            struct FlowSpec: Codable { let prompt: String }
+            struct FlowSpec: Codable { let prompt: String; let needsWebSearch: Bool? }
             guard let flowSpec = try? JSONDecoder().decode(FlowSpec.self, from: experience.flowJSON) else { return }
-            let response = try await anthropicService.createChatCompletion(prompt: flowSpec.prompt)
+
+            // Build context system prompt (time always; location if available)
+            var contextLines = ["Current time: \(DateFormatter.localizedString(from: .now, dateStyle: .full, timeStyle: .short))"]
+            if let loc = locationService?.lastLocation {
+                // Include raw coordinates + reverse-geocoded city name so web search works well
+                contextLines.append("User coordinates: \(loc.coordinate.latitude), \(loc.coordinate.longitude)")
+            }
+            let systemPrompt = contextLines.joined(separator: "\n")
+
+            let useWebSearch = flowSpec.needsWebSearch == true
+            let response = try await anthropicService.createChatCompletion(
+                prompt: flowSpec.prompt,
+                systemPrompt: systemPrompt,
+                useWebSearch: useWebSearch
+            )
             let basicOutput: BasicOutput
             if let data = response.data(using: .utf8),
                let parsed = try? JSONDecoder().decode(BasicOutput.self, from: data) {
