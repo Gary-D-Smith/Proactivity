@@ -141,8 +141,17 @@ struct ExploreView: View {
 
     // MARK: - Cards
 
+    private static let categoryOrder: [(key: String?, label: String, emoji: String)] = [
+        ("touch_grass",      "Touch Grass",      "🌿"),
+        ("creative_hustle",  "Creative Hustle",  "🎨"),
+        ("locked_in",        "Locked In",        "🔒"),
+        ("gym_rat",          "Gym Rat",          "💪"),
+        ("side_quest",       "Side Quest",       "🗺️"),
+        (nil,                "Other",            "🧩")
+    ]
+
     private var cardsSection: some View {
-        LazyVStack(spacing: -10) {
+        LazyVStack(spacing: 0) {
             if experiences.isEmpty {
                 VStack(spacing: 16) {
                     Image(systemName: "magnifyingglass")
@@ -155,9 +164,28 @@ struct ExploreView: View {
                 .padding(.vertical, 60)
                 .frame(maxWidth: .infinity)
             } else {
-                ForEach(experiences) { exp in
-                    ExploreCard(exp: exp, onTap: { selectedExperience = exp })
-                        .environment(userService)
+                ForEach(Self.categoryOrder, id: \.label) { section in
+                    let filtered = experiences.filter { $0.category == section.key }
+                    if !filtered.isEmpty {
+                        // Section header
+                        HStack(spacing: 8) {
+                            Text(section.emoji)
+                                .font(.system(size: 18))
+                            Text(section.label.uppercased())
+                                .font(.custom("Lexend-Regular", size: 12).weight(.semibold))
+                                .foregroundStyle(Color(hex: "6d6d6d"))
+                                .tracking(2)
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(.horizontal, 34)
+                        .padding(.top, 28)
+                        .padding(.bottom, 4)
+
+                        ForEach(filtered) { exp in
+                            ExploreCard(exp: exp, onTap: { selectedExperience = exp })
+                                .environment(userService)
+                        }
+                    }
                 }
             }
         }

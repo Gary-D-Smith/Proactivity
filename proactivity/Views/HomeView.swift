@@ -8,6 +8,7 @@
 import SwiftUI
 import SwiftData
 import CoreLocation
+import MapKit
 
 struct HomeView: View {
     @Environment(\.modelContext) private var modelContext
@@ -366,13 +367,13 @@ private struct HomeRunButton: View {
     private func runExperience() async {
         defer { Task { @MainActor in runningExperienceID = nil } }
         do {
-            struct FlowSpec: Codable { let prompt: String; let needsWebSearch: Bool? }
-            guard let flowSpec = try? JSONDecoder().decode(FlowSpec.self, from: experience.flowJSON) else { return }
+            struct FlowSpecLocal: Codable { let prompt: String; let needsWebSearch: Bool?; let outputLength: String? }
+            guard let flowSpec = try? JSONDecoder().decode(FlowSpecLocal.self, from: experience.flowJSON) else { return }
+            let outputSpec = (try? JSONDecoder().decode(OutputSpec.self, from: experience.outputSpecsJSON))
 
             // Build context system prompt (time always; location if available)
             var contextLines = ["Current time: \(DateFormatter.localizedString(from: .now, dateStyle: .full, timeStyle: .short))"]
             if let loc = locationService?.lastLocation {
-                // Include raw coordinates + reverse-geocoded city name so web search works well
                 contextLines.append("User coordinates: \(loc.coordinate.latitude), \(loc.coordinate.longitude)")
             }
             let systemPrompt = contextLines.joined(separator: "\n")
@@ -381,26 +382,97 @@ private struct HomeRunButton: View {
             let response = try await anthropicService.createChatCompletion(
                 prompt: flowSpec.prompt,
                 systemPrompt: systemPrompt,
-                useWebSearch: useWebSearch
+                useWebSearch: useWebSearch,
+                outputLength: flowSpec.outputLength
             )
-            let basicOutput: BasicOutput
-            if let data = response.data(using: .utf8),
-               let parsed = try? JSONDecoder().decode(BasicOutput.self, from: data) {
-                basicOutput = parsed
-            } else {
-                basicOutput = BasicOutput(style: "basic", emoji: nil, message: response)
-            }
-            let outputData = try JSONEncoder().encode(basicOutput)
+            guard let responseData = response.data(using: .utf8) else { return }
             guard let userID = userService.currentUser?.userID else { return }
-            _ = flowHistoryService.createHistoryEntry(
-                experienceID: experience.experience_ID,
-                userID: userID,
-                title: experience.title,
-                outputData: outputData
-            )
+
+            let widgetKind = outputSpec?.widget
+
+            if widgetKind == "map",
+               let mapOut = try? JSONDecoder().decode(MapOutput.self, from: responseData),
+               mapOut.latitude != 0 {
+                // Map output — generate a static snapshot then preserve all fields
+                let coord = CLLocationCoordinate2D(latitude: mapOut.latitude, longitude: mapOut.longitude)
+                let snapshotFilename = await generateAndCacheMapSnapshot(coordinate: coord)
+                let finalMapOut = snapshotFilename != nil ? mapOut.withSnapshot(snapshotFilename!) : mapOut
+                let outputData = try JSONEncoder().encode(finalMapOut)
+                _ = flowHistoryService.createHistoryEntry(
+                    experienceID: experience.experience_ID,
+                    userID: userID,
+                    title: experience.title,
+                    outputData: outputData
+                )
+            } else if widgetKind == "photo",
+                      var photoOut = try? JSONDecoder().decode(PhotoOutput.self, from: responseData) {
+                // Photo output — download image if URL present
+                if let imageUrl = photoOut.imageUrl {
+                    let filename = await flowHistoryService.downloadAndCacheImage(from: imageUrl)
+                    if let filename {
+                        photoOut = photoOut.withCacheFilename(filename)
+                    }
+                }
+                let outputData = try JSONEncoder().encode(photoOut)
+                _ = flowHistoryService.createHistoryEntry(
+                    experienceID: experience.experience_ID,
+                    userID: userID,
+                    title: experience.title,
+                    outputData: outputData
+                )
+            } else {
+                // Standard text output
+                let basicOutput: BasicOutput
+                if let parsed = try? JSONDecoder().decode(BasicOutput.self, from: responseData) {
+                    basicOutput = parsed
+                } else {
+                    basicOutput = BasicOutput(style: "basic", emoji: nil, message: response)
+                }
+                let outputData = try JSONEncoder().encode(basicOutput)
+                _ = flowHistoryService.createHistoryEntry(
+                    experienceID: experience.experience_ID,
+                    userID: userID,
+                    title: experience.title,
+                    outputData: outputData
+                )
+            }
             try? await Task.sleep(nanoseconds: 300_000_000)
         } catch {
             print("HomeRunButton: failed to run experience: \(error)")
         }
+    }
+
+    /// Generates a static map snapshot for the widget and caches it in the App Group container.
+    private func generateAndCacheMapSnapshot(coordinate: CLLocationCoordinate2D) async -> String? {
+        let options = MKMapSnapshotter.Options()
+        options.region = MKCoordinateRegion(center: coordinate,
+                                            latitudinalMeters: 600,
+                                            longitudinalMeters: 600)
+        // @2x resolution for the widget image (136×90pt design, rendered at 272×180px)
+        options.size = CGSize(width: 272, height: 180)
+        let config = MKStandardMapConfiguration()
+        config.pointOfInterestFilter = .includingAll
+        options.preferredConfiguration = config
+
+        guard let snapshot = try? await MKMapSnapshotter(options: options).start() else { return nil }
+
+        // Draw a red pin marker on the snapshot at the coordinate
+        let image = UIGraphicsImageRenderer(size: options.size).image { _ in
+            snapshot.image.draw(at: .zero)
+            let point = snapshot.point(for: coordinate)
+            let pinImg = UIImage(systemName: "mappin.circle.fill")?
+                .withTintColor(.systemRed, renderingMode: .alwaysOriginal)
+            let pinSize = CGSize(width: 24, height: 24)
+            pinImg?.draw(in: CGRect(
+                x: point.x - pinSize.width / 2,
+                y: point.y - pinSize.height,
+                width: pinSize.width,
+                height: pinSize.height
+            ))
+        }
+
+        guard let data = image.jpegData(compressionQuality: 0.85) else { return nil }
+        let filename = "\(UUID().uuidString)_map.jpg"
+        return WidgetDataService.shared.saveImageToAppGroup(data: data, filename: filename) ? filename : nil
     }
 }

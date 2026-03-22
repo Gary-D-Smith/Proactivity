@@ -48,48 +48,31 @@ class FlowHistoryService {
     
     /// Sync the most recent flow history entry to widget storage
     private func syncLatestToWidget(_ history: FlowHistory) {
-        // Get the experience to get emoji and title
         let experienceID = history.experienceID
         let experienceDescriptor = FetchDescriptor<Experience>(
             predicate: #Predicate { $0.experience_ID == experienceID }
         )
-        
         guard let experience = try? modelContext.fetch(experienceDescriptor).first else {
             print("⚠️ Experience not found for widget sync")
             return
         }
-        
-        // Extract message and AI emoji from output data (handle BasicOutput format)
-        var message: String
-        var outputEmoji: String?
-        if let outputString = history.getOutputAsString() {
-            if let basicOutput = try? history.getOutputAsJSON(BasicOutput.self) {
-                // Old bad data: message field itself is JSON (possibly code-fenced) — re-parse it
-                if let nested = decodeBasicOutput(from: basicOutput.message) {
-                    message = nested.message
-                    outputEmoji = nested.emoji ?? basicOutput.emoji
-                } else {
-                    message = basicOutput.message
-                    outputEmoji = basicOutput.emoji
-                }
-            } else {
-                message = outputString
-            }
-        } else {
-            message = "No output available"
-        }
 
+        let fields = extractWidgetFields(from: history)
         let widgetData = FlowHistoryWidgetData(
             historyID: history.historyID,
             experienceID: history.experienceID,
             experienceTitle: experience.title,
             experienceEmoji: experience.img,
-            outputEmoji: outputEmoji,
-            outputMessage: message,
-            timeRun: history.timeRun
+            outputEmoji: fields.outputEmoji,
+            outputMessage: fields.message,
+            timeRun: history.timeRun,
+            widgetType: fields.widgetType,
+            mapLatitude: fields.mapLatitude,
+            mapLongitude: fields.mapLongitude,
+            mapPlaceName: fields.mapPlaceName,
+            imageCacheFilename: fields.imageCacheFilename
         )
 
-        // Sync to widget (global latest + per-experience)
         WidgetDataService.shared.syncLatestFlowHistory(
             historyID: widgetData.historyID,
             experienceID: widgetData.experienceID,
@@ -97,11 +80,14 @@ class FlowHistoryService {
             experienceEmoji: widgetData.experienceEmoji,
             outputEmoji: widgetData.outputEmoji,
             outputMessage: widgetData.outputMessage,
-            timeRun: widgetData.timeRun
+            timeRun: widgetData.timeRun,
+            widgetType: widgetData.widgetType,
+            mapLatitude: widgetData.mapLatitude,
+            mapLongitude: widgetData.mapLongitude,
+            mapPlaceName: widgetData.mapPlaceName,
+            imageCacheFilename: widgetData.imageCacheFilename
         )
         WidgetDataService.shared.syncFlowHistoryForExperience(widgetData)
-
-        // Reload widget timeline to show updated data
         WidgetCenter.shared.reloadTimelines(ofKind: "proactivityWidget")
     }
 
@@ -111,11 +97,62 @@ class FlowHistoryService {
         let experienceDescriptor = FetchDescriptor<Experience>(
             predicate: #Predicate { $0.experience_ID == experienceID }
         )
+        guard let experience = try? modelContext.fetch(experienceDescriptor).first else { return }
 
-        guard let experience = try? modelContext.fetch(experienceDescriptor).first else {
-            return
+        let fields = extractWidgetFields(from: history)
+        let widgetData = FlowHistoryWidgetData(
+            historyID: history.historyID,
+            experienceID: history.experienceID,
+            experienceTitle: experience.title,
+            experienceEmoji: experience.img,
+            outputEmoji: fields.outputEmoji,
+            outputMessage: fields.message,
+            timeRun: history.timeRun,
+            widgetType: fields.widgetType,
+            mapLatitude: fields.mapLatitude,
+            mapLongitude: fields.mapLongitude,
+            mapPlaceName: fields.mapPlaceName,
+            imageCacheFilename: fields.imageCacheFilename
+        )
+        WidgetDataService.shared.syncFlowHistoryForExperience(widgetData)
+    }
+
+    // MARK: - Widget Field Extraction
+
+    private struct WidgetFields {
+        var message: String
+        var outputEmoji: String?
+        var widgetType: String
+        var mapLatitude: Double?
+        var mapLongitude: Double?
+        var mapPlaceName: String?
+        var imageCacheFilename: String?
+    }
+
+    /// Detects the output type in `history.outputData` and extracts widget-relevant fields.
+    private func extractWidgetFields(from history: FlowHistory) -> WidgetFields {
+        // Try MapOutput first
+        if let mapOut = try? history.getOutputAsJSON(MapOutput.self), mapOut.latitude != 0 {
+            return WidgetFields(
+                message: mapOut.message,
+                outputEmoji: mapOut.emoji,
+                widgetType: "map",
+                mapLatitude: mapOut.latitude,
+                mapLongitude: mapOut.longitude,
+                mapPlaceName: mapOut.placeName,
+                imageCacheFilename: mapOut.mapSnapshotFilename
+            )
         }
-
+        // Try PhotoOutput
+        if let photoOut = try? history.getOutputAsJSON(PhotoOutput.self), photoOut.style == "photo" {
+            return WidgetFields(
+                message: photoOut.message,
+                outputEmoji: photoOut.emoji,
+                widgetType: "photo",
+                imageCacheFilename: photoOut.imageCacheFilename
+            )
+        }
+        // Fall back to BasicOutput
         var message: String
         var outputEmoji: String?
         if let outputString = history.getOutputAsString() {
@@ -133,17 +170,21 @@ class FlowHistoryService {
         } else {
             message = "No output available"
         }
+        return WidgetFields(message: message, outputEmoji: outputEmoji, widgetType: "text")
+    }
 
-        let widgetData = FlowHistoryWidgetData(
-            historyID: history.historyID,
-            experienceID: history.experienceID,
-            experienceTitle: experience.title,
-            experienceEmoji: experience.img,
-            outputEmoji: outputEmoji,
-            outputMessage: message,
-            timeRun: history.timeRun
-        )
-        WidgetDataService.shared.syncFlowHistoryForExperience(widgetData)
+    // MARK: - Image Download & Caching
+
+    /// Downloads an image from `urlString` and saves it to the App Group container.
+    /// Returns the cached filename on success, or nil on failure.
+    func downloadAndCacheImage(from urlString: String) async -> String? {
+        guard let url = URL(string: urlString) else { return nil }
+        guard let (data, response) = try? await URLSession.shared.data(from: url),
+              let http = response as? HTTPURLResponse,
+              (200...299).contains(http.statusCode),
+              data.count > 1024 else { return nil }  // Ignore tiny/invalid responses
+        let filename = "\(UUID().uuidString).jpg"
+        return WidgetDataService.shared.saveImageToAppGroup(data: data, filename: filename) ? filename : nil
     }
     
     /// Decode a BasicOutput from a string, stripping code fences if present.

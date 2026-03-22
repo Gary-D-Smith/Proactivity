@@ -17,21 +17,71 @@ struct FlowHistoryDetailSheet: View {
 
     // MARK: - Computed
 
-    private var parsedOutput: (richBody: String, shareBody: String, sources: [BasicOutput.Source]) {
-        let basic = try? flowHistory.getOutputAsJSON(BasicOutput.self)
-        let rawMessage: String
-        if let basic {
-            if let nested = try? JSONDecoder().decode(BasicOutput.self, from: basic.message.data(using: .utf8) ?? Data()) {
-                rawMessage = nested.message
-            } else {
-                rawMessage = basic.message
-            }
-        } else {
-            rawMessage = flowHistory.getOutputAsString() ?? "No output available"
+    private enum DetectedOutput {
+        case map(MapOutput)
+        case photo(PhotoOutput)
+        case basic(BasicOutput)
+        case raw(String)
+    }
+
+    private var detectedOutput: DetectedOutput {
+        if let mapOut = try? flowHistory.getOutputAsJSON(MapOutput.self), mapOut.latitude != 0 {
+            return .map(mapOut)
         }
+        if let photoOut = try? flowHistory.getOutputAsJSON(PhotoOutput.self), photoOut.style == "photo" {
+            return .photo(photoOut)
+        }
+        if let basic = try? flowHistory.getOutputAsJSON(BasicOutput.self) {
+            return .basic(basic)
+        }
+        return .raw(flowHistory.getOutputAsString() ?? "No output available")
+    }
+
+    private var rawMessage: String {
+        switch detectedOutput {
+        case .map(let o):   return o.message
+        case .photo(let o): return o.message
+        case .basic(let o):
+            if let nested = try? JSONDecoder().decode(BasicOutput.self, from: o.message.data(using: .utf8) ?? Data()) {
+                return nested.message
+            }
+            return o.message
+        case .raw(let s):   return s
+        }
+    }
+
+    private var parsedOutput: (richBody: String, shareBody: String, sources: [BasicOutput.Source]) {
         let richBody = prepareRichBody(rawMessage)
         let shareBody = parseAIOutput(plainClean(rawMessage)).body
-        return (richBody: richBody, shareBody: shareBody, sources: basic?.sources ?? [])
+        let sources: [BasicOutput.Source]
+        switch detectedOutput {
+        case .map(let o):   sources = o.sources ?? []
+        case .photo(let o): sources = o.sources ?? []
+        case .basic(let o): sources = o.sources ?? []
+        case .raw:          sources = []
+        }
+        return (richBody: richBody, shareBody: shareBody, sources: sources)
+    }
+
+    /// Cached image for photo-type output, or the map snapshot for map-type output
+    private var photoImage: UIImage? {
+        switch detectedOutput {
+        case .photo(let o):
+            guard let filename = o.imageCacheFilename,
+                  let url = WidgetDataService.shared.imageURLInAppGroup(filename: filename) else { return nil }
+            return UIImage(contentsOfFile: url.path)
+        case .map(let o):
+            guard let filename = o.mapSnapshotFilename,
+                  let url = WidgetDataService.shared.imageURLInAppGroup(filename: filename) else { return nil }
+            return UIImage(contentsOfFile: url.path)
+        default:
+            return nil
+        }
+    }
+
+    private var mapPlaceName: String? {
+        if case .map(let o) = detectedOutput { return o.placeName }
+        return nil
     }
 
     private func prepareRichBody(_ text: String) -> String {
@@ -121,6 +171,31 @@ struct FlowHistoryDetailSheet: View {
                     ScrollViewReader { proxy in
                         ScrollView {
                             VStack(alignment: .leading, spacing: 0) {
+
+                                // Image preview — shown for both photo and map outputs
+                                if let uiImage = photoImage {
+                                    ZStack(alignment: .bottomLeading) {
+                                        Image(uiImage: uiImage)
+                                            .resizable()
+                                            .scaledToFill()
+                                            .frame(height: 200)
+                                            .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+
+                                        if let name = mapPlaceName {
+                                            Text(name)
+                                                .font(.custom("Lexend-Regular", size: 12).weight(.semibold))
+                                                .foregroundStyle(.white)
+                                                .padding(.horizontal, 10)
+                                                .padding(.vertical, 5)
+                                                .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 8))
+                                                .padding(.horizontal, 12)
+                                                .padding(.bottom, 10)
+                                        }
+                                    }
+                                    .padding(.horizontal, 22)
+                                    .padding(.top, 20)
+                                }
+
                                 AppMarkdownText(
                                     text: parsedOutput.richBody,
                                     fontSize: 12,

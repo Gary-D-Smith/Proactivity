@@ -12,6 +12,8 @@ import SwiftData
 
 enum OutputStyle: String, Codable {
     case basic
+    case map
+    case photo
 }
 
 struct BasicOutput: Codable {
@@ -42,6 +44,83 @@ struct BasicOutput: Codable {
     }
 }
 
+struct MapOutput: Codable {
+    let style: String
+    let emoji: String?
+    let message: String
+    let latitude: Double
+    let longitude: Double
+    let placeName: String
+    let mapSnapshotFilename: String?  // cached static map image in App Group
+    let sources: [BasicOutput.Source]?
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        style               = (try? c.decode(String.self, forKey: .style)) ?? "map"
+        emoji               = try? c.decode(String.self, forKey: .emoji)
+        message             = try c.decode(String.self, forKey: .message)
+        latitude            = try c.decode(Double.self, forKey: .latitude)
+        longitude           = try c.decode(Double.self, forKey: .longitude)
+        placeName           = try c.decode(String.self, forKey: .placeName)
+        mapSnapshotFilename = try? c.decode(String.self, forKey: .mapSnapshotFilename)
+        sources             = try? c.decode([BasicOutput.Source].self, forKey: .sources)
+    }
+
+    init(style: String = "map", emoji: String? = nil, message: String,
+         latitude: Double, longitude: Double, placeName: String,
+         mapSnapshotFilename: String? = nil, sources: [BasicOutput.Source]? = nil) {
+        self.style               = style
+        self.emoji               = emoji
+        self.message             = message
+        self.latitude            = latitude
+        self.longitude           = longitude
+        self.placeName           = placeName
+        self.mapSnapshotFilename = mapSnapshotFilename
+        self.sources             = sources
+    }
+
+    func withSnapshot(_ filename: String) -> MapOutput {
+        MapOutput(style: style, emoji: emoji, message: message,
+                  latitude: latitude, longitude: longitude, placeName: placeName,
+                  mapSnapshotFilename: filename, sources: sources)
+    }
+}
+
+struct PhotoOutput: Codable {
+    let style: String
+    let emoji: String?
+    let message: String
+    let imageUrl: String?
+    let imageCacheFilename: String?
+    let sources: [BasicOutput.Source]?
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        style             = (try? c.decode(String.self, forKey: .style)) ?? "photo"
+        emoji             = try? c.decode(String.self, forKey: .emoji)
+        message           = try c.decode(String.self, forKey: .message)
+        imageUrl          = try? c.decode(String.self, forKey: .imageUrl)
+        imageCacheFilename = try? c.decode(String.self, forKey: .imageCacheFilename)
+        sources           = try? c.decode([BasicOutput.Source].self, forKey: .sources)
+    }
+
+    init(style: String = "photo", emoji: String? = nil, message: String,
+         imageUrl: String? = nil, imageCacheFilename: String? = nil, sources: [BasicOutput.Source]? = nil) {
+        self.style              = style
+        self.emoji              = emoji
+        self.message            = message
+        self.imageUrl           = imageUrl
+        self.imageCacheFilename = imageCacheFilename
+        self.sources            = sources
+    }
+
+    /// Returns a copy with imageCacheFilename set
+    func withCacheFilename(_ filename: String) -> PhotoOutput {
+        PhotoOutput(style: style, emoji: emoji, message: message,
+                    imageUrl: imageUrl, imageCacheFilename: filename, sources: sources)
+    }
+}
+
 // MARK: - Flow History Card View
 
 struct FlowHistoryCard: View {
@@ -53,7 +132,11 @@ struct FlowHistoryCard: View {
             return "No output available"
         }
         var message: String
-        if let basicOutput = try? flowHistory.getOutputAsJSON(BasicOutput.self) {
+        if let mapOutput = try? flowHistory.getOutputAsJSON(MapOutput.self), mapOutput.latitude != 0 {
+            message = mapOutput.message
+        } else if let photoOutput = try? flowHistory.getOutputAsJSON(PhotoOutput.self), photoOutput.style == "photo" {
+            message = photoOutput.message
+        } else if let basicOutput = try? flowHistory.getOutputAsJSON(BasicOutput.self) {
             if let nestedData = basicOutput.message.data(using: .utf8),
                let nested = try? JSONDecoder().decode(BasicOutput.self, from: nestedData) {
                 message = nested.message

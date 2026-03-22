@@ -38,7 +38,23 @@ final class AnthropicService {
                 ],
                 "message": [
                     "type": "string",
-                    "description": "Your response text. Do NOT begin with a title, heading, or introductory sentence (e.g. 'Based on your location…' or 'Here are…'). Do NOT end with a closing remark, summary, or suggestion to visit websites. Start immediately with the first piece of substantive content. May use **bold** and *italic* markdown."
+                    "description": "Your response text. Do NOT begin with a title, heading, or introductory sentence (e.g. 'Based on your location…' or 'Here are…'). Do NOT end with a closing remark, summary, or suggestion to visit websites. Start immediately with the first piece of substantive content. Use **bold** for key terms and *italic* for emphasis throughout — formatting is always expected."
+                ],
+                "latitude": [
+                    "type": "number",
+                    "description": "Decimal latitude of the recommended location. Only include for map-type responses when asked to return a specific place."
+                ],
+                "longitude": [
+                    "type": "number",
+                    "description": "Decimal longitude of the recommended location. Only include for map-type responses when asked to return a specific place."
+                ],
+                "placeName": [
+                    "type": "string",
+                    "description": "Name of the place shown on the map pin. Only include for map-type responses."
+                ],
+                "imageUrl": [
+                    "type": "string",
+                    "description": "Direct URL to a single relevant image (must end in .jpg, .jpeg, .png, or .webp). Only include for photo-type responses when explicitly asked."
                 ]
             ],
             "required": ["emoji", "message"]
@@ -49,7 +65,8 @@ final class AnthropicService {
         prompt: String,
         model: String = "claude-sonnet-4-5-20250929",
         systemPrompt: String? = nil,
-        useWebSearch: Bool = false
+        useWebSearch: Bool = false,
+        outputLength: String? = nil
     ) async throws -> String {
         guard !apiKey.isEmpty else {
             throw AnthropicError.missingAPIKey
@@ -83,7 +100,13 @@ final class AnthropicService {
         ]
 
         // Always append formatting guardrails to the system prompt
-        let formattingGuardrails = "Do NOT start your response with a title, subject line, or introductory sentence. Do NOT end with a closing remark or suggestion to visit websites. Begin immediately with the first item of content."
+        let lengthInstruction: String
+        switch outputLength {
+        case "short": lengthInstruction = "Keep your response to 1-2 sentences maximum."
+        case "long":  lengthInstruction = "Provide a detailed, well-structured response of several paragraphs."
+        default:      lengthInstruction = "Keep your response concise — around 3-5 sentences."
+        }
+        let formattingGuardrails = "Do NOT start your response with a title, subject line, or introductory sentence. Do NOT end with a closing remark or suggestion to visit websites. Begin immediately with the first item of content. Use **bold** for key terms and *italic* for emphasis. \(lengthInstruction)"
         let effectiveSystem = systemPrompt.map { $0 + "\n" + formattingGuardrails } ?? formattingGuardrails
         requestBody["system"] = effectiveSystem
 

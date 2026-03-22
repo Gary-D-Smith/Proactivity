@@ -25,6 +25,9 @@ final class Experience {
     // Foreign key placeholder
     var creator_ID: UUID
 
+    // Category grouping — nil means uncategorised / legacy
+    var category: String?
+
     // Bookkeeping
     var createdAt: Date
     var updatedAt: Date
@@ -40,6 +43,7 @@ final class Experience {
         creator_ID: UUID,
         outputSpecsJSON: Data,
         exampleJSON: Data,
+        category: String? = nil,
         createdAt: Date = .now,
         updatedAt: Date = .now
     ) {
@@ -52,6 +56,7 @@ final class Experience {
         self.creator_ID = creator_ID
         self.outputSpecsJSON = outputSpecsJSON
         self.exampleJSON = exampleJSON
+        self.category = category
         self.createdAt = createdAt
         self.updatedAt = updatedAt
     }

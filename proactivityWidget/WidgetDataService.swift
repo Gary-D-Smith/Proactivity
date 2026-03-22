@@ -23,6 +23,14 @@ struct FlowHistoryWidgetData: Codable {
     let outputEmoji: String?       // AI-generated emoji per response; nil → show "📝"
     let outputMessage: String      // Raw markdown (not stripped)
     let timeRun: Date
+    // Widget type dispatch — nil treated as "text" for backward compatibility
+    let widgetType: String?        // "text" | "map" | "photo"
+    // Map widget fields
+    let mapLatitude: Double?
+    let mapLongitude: Double?
+    let mapPlaceName: String?
+    // Photo widget fields
+    let imageCacheFilename: String?  // Filename within App Group container
 }
 
 /// Service to sync flow history data to App Group UserDefaults for widget access
@@ -51,7 +59,12 @@ class WidgetDataService {
         experienceEmoji: String,
         outputEmoji: String?,
         outputMessage: String,
-        timeRun: Date
+        timeRun: Date,
+        widgetType: String? = nil,
+        mapLatitude: Double? = nil,
+        mapLongitude: Double? = nil,
+        mapPlaceName: String? = nil,
+        imageCacheFilename: String? = nil
     ) {
         guard let sharedDefaults = sharedUserDefaults else { return }
 
@@ -62,7 +75,12 @@ class WidgetDataService {
             experienceEmoji: experienceEmoji,
             outputEmoji: outputEmoji,
             outputMessage: outputMessage,
-            timeRun: timeRun
+            timeRun: timeRun,
+            widgetType: widgetType,
+            mapLatitude: mapLatitude,
+            mapLongitude: mapLongitude,
+            mapPlaceName: mapPlaceName,
+            imageCacheFilename: imageCacheFilename
         )
 
         encodeAndStore(widgetData, forKey: flowHistoryKey, in: sharedDefaults)
@@ -72,6 +90,28 @@ class WidgetDataService {
     func getLatestFlowHistory() -> FlowHistoryWidgetData? {
         guard let sharedDefaults = sharedUserDefaults else { return nil }
         return decode(FlowHistoryWidgetData.self, forKey: flowHistoryKey, from: sharedDefaults)
+    }
+
+    // MARK: - Per-Experience Data
+
+    // MARK: - Image Cache (App Group container)
+
+    /// Save downloaded image data to the shared App Group container
+    @discardableResult
+    func saveImageToAppGroup(data: Data, filename: String) -> Bool {
+        guard let containerURL = FileManager.default.containerURL(
+            forSecurityApplicationGroupIdentifier: appGroupIdentifier
+        ) else { return false }
+        let fileURL = containerURL.appendingPathComponent(filename)
+        return (try? data.write(to: fileURL)) != nil
+    }
+
+    /// Get the URL for a cached image in the App Group container
+    func imageURLInAppGroup(filename: String) -> URL? {
+        guard let containerURL = FileManager.default.containerURL(
+            forSecurityApplicationGroupIdentifier: appGroupIdentifier
+        ) else { return nil }
+        return containerURL.appendingPathComponent(filename)
     }
 
     // MARK: - Per-Experience Data
