@@ -17,168 +17,313 @@ struct ProfileView: View {
     @State private var editingLastName = ""
     @State private var editingPhoneNumber = ""
     @State private var firebaseStatusMessage: String?
-    
+
     var body: some View {
-        NavigationStack {
-            VStack(spacing: 20) {
-                // User Name Row
-                VStack(alignment: .leading, spacing: 16) {
-                    HStack {
-                        Label("Name", systemImage: "person")
-                            .foregroundStyle(.secondary)
-                        
-                        Spacer()
-                        
-                        if isEditing {
-                            VStack(spacing: 8) {
-                                HStack {
-                                    TextField("First Name", text: $editingFirstName)
-                                        .textFieldStyle(.roundedBorder)
-                                    TextField("Last Name", text: $editingLastName)
-                                        .textFieldStyle(.roundedBorder)
-                                }
-                            }
-                        } else {
-                            VStack(alignment: .trailing, spacing: 2) {
-                                Text(userService.currentUser?.displayName ?? "Unknown User")
-                                
-                                if let fullName = userService.currentUser?.fullName,
-                                   fullName != userService.currentUser?.displayName {
-                                    Text(fullName)
-                                        .font(.subheadline)
-                                        .foregroundStyle(.secondary)
-                                }
-                            }
-                        }
-                    }
-                    
-                    Divider()
-                }
-                .padding(.horizontal, 20)
-                .padding(.top, 20)
-                
-                // User Details
-                VStack(alignment: .leading, spacing: 16) {
-                    // Phone Number
-                    HStack {
-                        Label("Phone", systemImage: "phone")
-                            .foregroundStyle(.secondary)
-                        
-                        Spacer()
-                        
-                        if isEditing {
-                            TextField("Phone Number", text: $editingPhoneNumber)
-                                .textFieldStyle(.roundedBorder)
-                                .keyboardType(.phonePad)
-                        } else {
-                            Text(userService.currentUser?.phoneNumber ?? "Not provided")
-                                .foregroundStyle(userService.currentUser?.phoneNumber == nil ? .secondary : .primary)
-                        }
-                    }
-                    
-                    Divider()
-                    
-                    // Member Since
-                    HStack {
-                        Label("Member since", systemImage: "calendar")
-                            .foregroundStyle(.secondary)
-                        
-                        Spacer()
-                        
-                        if let dateJoined = userService.currentUser?.dateJoined {
-                            Text(dateJoined, style: .date)
-                        } else {
-                            Text("Unknown")
-                                .foregroundStyle(.secondary)
-                        }
-                    }
-                    
-                    Divider()
-                    
-                    // User ID (for debugging/support)
-                    HStack {
-                        Label("User ID", systemImage: "person.badge.key")
-                            .foregroundStyle(.secondary)
-                        
-                        Spacer()
-                        
-                        if let userID = userService.currentUser?.userID {
-                            Text(userID.uuidString.prefix(8))
-                                .textSelection(.enabled)
-                        }
-                    }
-                }
-                .padding(.horizontal, 20)
+        ZStack(alignment: .top) {
+            parallaxBackground
+                .frame(height: 600)
+                .ignoresSafeArea(edges: .top)
 
-                VStack(spacing: 10) {
-                    Button("Re-register with Firebase") {
-                        Task { await reregisterFirebaseUser() }
-                    }
-                    .buttonStyle(.borderedProminent)
+            headerSection
 
-                    if let message = firebaseStatusMessage {
-                        Text(message)
-                            .font(.footnote)
-                            .foregroundStyle(.secondary)
-                            .multilineTextAlignment(.center)
-                            .padding(.horizontal, 20)
-                    }
-                }
-                
-                Spacer()
-            }
-            .navigationTitle(
-                userService.currentUser?.firstName.map { "Hey there, \($0)!" } ?? "Profile"
-            )
-            
-            
-            .navigationBarTitleDisplayMode(.large)
-            .toolbar {
-                ToolbarItem(placement: .topBarTrailing) {
-                    if isEditing {
-                        Button("Save") {
-                            saveChanges()
-                        }
-                    } else {
-                        Button("Edit") {
-                            startEditing()
-                        }
-                    }
-                }
-                
-                if isEditing {
-                    ToolbarItem(placement: .topBarLeading) {
-                        Button("Cancel") {
-                            cancelEditing()
-                        }
-                    }
+            ScrollView {
+                Color.clear.frame(height: 200)
+                VStack(spacing: 0) {
+                    dividerSection
+                    contentSection
                 }
             }
         }
+        .background(Color(hex: "212121"))
+        .ignoresSafeArea(edges: .top)
+        .toolbar(.hidden, for: .navigationBar)
     }
-    
+
+    // MARK: - Parallax Background
+
+    private var monogram: String {
+        String(userService.currentUser?.firstName?.prefix(1) ?? "?").uppercased()
+    }
+
+    @ViewBuilder
+    private var parallaxBackground: some View {
+        GeometryReader { geo in
+            ZStack(alignment: .topLeading) {
+                Color(hex: "0a0a0a")
+
+                // Soft center glow
+                Ellipse()
+                    .fill(Color.white.opacity(0.04))
+                    .frame(width: 300, height: 300)
+                    .blur(radius: 70)
+                    .position(x: geo.size.width * 0.55, y: 180)
+
+                // Large ghost monogram — top-left, partially clipped
+                Text(monogram)
+                    .font(.custom("Lexend-Regular", size: 220).weight(.bold))
+                    .foregroundStyle(Color.white.opacity(0.04))
+                    .position(x: 40, y: 130)
+
+                // Accent ring — top right, partially off screen
+                Circle()
+                    .strokeBorder(Color.brand.opacity(0.45), lineWidth: 1.5)
+                    .frame(width: 90, height: 90)
+                    .position(x: geo.size.width - 30, y: 10)
+
+                // Small filled dot — right side lower
+                Circle()
+                    .fill(Color.brandRed.opacity(0.25))
+                    .frame(width: 28, height: 28)
+                    .blur(radius: 6)
+                    .position(x: geo.size.width - 55, y: 230)
+            }
+            .clipped()
+        }
+    }
+
+    // MARK: - Header
+
+    private var headerSection: some View {
+        VStack(spacing: -10) {
+            Text(userService.currentUser?.firstName ?? "your")
+                .font(.custom("Lexend-Regular", size: 38).weight(.medium))
+                .foregroundStyle(.white)
+                .tracking(2)
+            Text("profile")
+                .font(.custom("Platypi-LightItalic", size: 28))
+                .foregroundStyle(Color(hex: "6d6d6d"))
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.top, 72)
+        .padding(.bottom, 32)
+    }
+
+    // MARK: - Divider
+
+    private var dividerSection: some View {
+        Image("section-divider")
+            .resizable()
+            .scaledToFill()
+            .frame(height: 80)
+            .clipped()
+    }
+
+    // MARK: - Content
+
+    private var contentSection: some View {
+        VStack(spacing: 0) {
+            pauseCard
+
+            sectionLabel("PERSONAL", emoji: "👤")
+            personalCard
+
+            sectionLabel("ACCOUNT", emoji: "🔑")
+            accountCard
+
+            sectionLabel("DEBUG", emoji: "⚙️")
+            debugCard
+        }
+        .padding(.bottom, 48)
+        .frame(maxWidth: .infinity)
+        .background(Color(hex: "212121"))
+    }
+
+    private func sectionLabel(_ title: String, emoji: String) -> some View {
+        HStack(spacing: 8) {
+            Text(emoji).font(.system(size: 18))
+            Text(title)
+                .font(.custom("Lexend-Regular", size: 12).weight(.semibold))
+                .foregroundStyle(Color(hex: "6d6d6d"))
+                .tracking(2)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.horizontal, 34)
+        .padding(.top, 28)
+        .padding(.bottom, 4)
+    }
+
+    // MARK: - Pause Card
+
+    private var pauseCard: some View {
+        let isPaused = userService.isPaused
+        return HStack(spacing: 16) {
+            VStack(alignment: .leading, spacing: 4) {
+                Text(isPaused ? "Experiences paused" : "Experiences active")
+                    .font(.custom("Lexend-Regular", size: 16).weight(.semibold))
+                    .foregroundStyle(.white)
+                Text(isPaused ? "All triggers are on hold" : "Running normally")
+                    .font(.custom("Lexend-Regular", size: 13))
+                    .foregroundStyle(Color(hex: "6d6d6d"))
+            }
+            Spacer()
+            Toggle("", isOn: Binding(
+                get: { !userService.isPaused },
+                set: { userService.setPaused(!$0) }
+            ))
+            .labelsHidden()
+            .tint(Color.brand)
+        }
+        .padding(20)
+        .background(
+            RoundedRectangle(cornerRadius: 17, style: .continuous)
+                .fill(Color(hex: "2c2c2c"))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 17, style: .continuous)
+                        .strokeBorder(
+                            isPaused ? Color.brandRed.opacity(0.5) : Color.clear,
+                            lineWidth: 1
+                        )
+                )
+        )
+        .padding(.horizontal, 34)
+        .padding(.top, 28)
+        .animation(.easeInOut(duration: 0.2), value: isPaused)
+    }
+
+    // MARK: - Personal Card
+
+    private var personalCard: some View {
+        VStack(spacing: 0) {
+            VStack(spacing: 14) {
+                if isEditing {
+                    HStack(spacing: 10) {
+                        ProfileTextField("First", text: $editingFirstName)
+                        ProfileTextField("Last", text: $editingLastName)
+                    }
+                } else {
+                    ProfileRow(
+                        label: "Name",
+                        value: userService.currentUser?.displayName ?? "Unknown"
+                    )
+                }
+
+                Color(hex: "3e3e3e").frame(height: 1)
+
+                if isEditing {
+                    ProfileTextField("Phone number", text: $editingPhoneNumber)
+                        .keyboardType(.phonePad)
+                } else {
+                    ProfileRow(
+                        label: "Phone",
+                        value: userService.currentUser?.phoneNumber ?? "Not set",
+                        dimmed: userService.currentUser?.phoneNumber == nil
+                    )
+                }
+            }
+            .padding(.horizontal, 20)
+            .padding(.top, 20)
+            .padding(.bottom, 16)
+
+            HStack(spacing: 10) {
+                if isEditing {
+                    Button("Cancel") { cancelEditing() }
+                        .font(.custom("Lexend-Regular", size: 14))
+                        .foregroundStyle(Color(hex: "6d6d6d"))
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 12)
+                        .background(Color(hex: "373737"), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+
+                    Button("Save") { saveChanges() }
+                        .font(.custom("Lexend-Regular", size: 14).weight(.semibold))
+                        .foregroundStyle(.white)
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 12)
+                        .background(Color.brand, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                } else {
+                    Button("Edit info") { startEditing() }
+                        .font(.custom("Lexend-Regular", size: 14))
+                        .foregroundStyle(Color(hex: "c0c0c0"))
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 12)
+                        .background(Color(hex: "373737"), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                }
+            }
+            .padding(.horizontal, 20)
+            .padding(.bottom, 20)
+            .animation(.easeInOut(duration: 0.2), value: isEditing)
+        }
+        .background(Color(hex: "2c2c2c"), in: RoundedRectangle(cornerRadius: 17, style: .continuous))
+        .padding(.horizontal, 34)
+        .padding(.top, 12)
+    }
+
+    // MARK: - Account Card
+
+    private var accountCard: some View {
+        VStack(spacing: 14) {
+            if let dateJoined = userService.currentUser?.dateJoined {
+                ProfileRow(
+                    label: "Member since",
+                    value: dateJoined.formatted(date: .abbreviated, time: .omitted)
+                )
+                Color(hex: "3e3e3e").frame(height: 1)
+            }
+
+            ProfileRow(
+                label: "User ID",
+                value: userService.currentUser?.userID.uuidString.prefix(8).description ?? "—"
+            )
+        }
+        .padding(20)
+        .background(Color(hex: "2c2c2c"), in: RoundedRectangle(cornerRadius: 17, style: .continuous))
+        .padding(.horizontal, 34)
+        .padding(.top, 12)
+    }
+
+    // MARK: - Debug Card
+
+    private var debugCard: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Button {
+                Task { await reregisterFirebaseUser() }
+            } label: {
+                HStack {
+                    Text("Re-register with Firebase")
+                        .font(.custom("Lexend-Regular", size: 15))
+                        .foregroundStyle(Color(hex: "c0c0c0"))
+                    Spacer()
+                    Image(systemName: "chevron.right")
+                        .font(.system(size: 14, weight: .medium))
+                        .foregroundStyle(Color.white.opacity(0.3))
+                }
+            }
+            .buttonStyle(.plain)
+
+            if let message = firebaseStatusMessage {
+                Text(message)
+                    .font(.custom("Lexend-Regular", size: 13))
+                    .foregroundStyle(Color(hex: "6d6d6d"))
+                    .padding(.top, 10)
+            }
+        }
+        .padding(20)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Color(hex: "2c2c2c"), in: RoundedRectangle(cornerRadius: 17, style: .continuous))
+        .padding(.horizontal, 34)
+        .padding(.top, 12)
+    }
+
+    // MARK: - Logic
+
     private func startEditing() {
         editingFirstName = userService.currentUser?.firstName ?? ""
         editingLastName = userService.currentUser?.lastName ?? ""
         editingPhoneNumber = userService.currentUser?.phoneNumber ?? ""
         isEditing = true
     }
-    
+
     private func saveChanges() {
         let firstName = editingFirstName.trimmingCharacters(in: .whitespacesAndNewlines)
         let lastName = editingLastName.trimmingCharacters(in: .whitespacesAndNewlines)
         let phoneNumber = editingPhoneNumber.trimmingCharacters(in: .whitespacesAndNewlines)
-        
         userService.updateUserName(
             firstName: firstName.isEmpty ? nil : firstName,
             lastName: lastName.isEmpty ? nil : lastName
         )
-        
         userService.updatePhoneNumber(phoneNumber.isEmpty ? nil : phoneNumber)
-        
         isEditing = false
     }
-    
+
     private func cancelEditing() {
         isEditing = false
         editingFirstName = ""
@@ -192,18 +337,59 @@ struct ProfileView: View {
             firebaseStatusMessage = "Firebase service not ready."
             return
         }
-
         guard let token = pushNotificationService?.fcmToken else {
             firebaseStatusMessage = "No FCM token yet. Try again after push permission is granted."
             return
         }
-
         do {
             try await firebaseService.registerUser(fcmToken: token)
             firebaseStatusMessage = "Firebase user re-registered."
         } catch {
             firebaseStatusMessage = "Failed to re-register: \(error.localizedDescription)"
         }
+    }
+}
+
+// MARK: - ProfileRow
+
+private struct ProfileRow: View {
+    let label: String
+    let value: String
+    var dimmed: Bool = false
+
+    var body: some View {
+        HStack {
+            Text(label)
+                .font(.custom("Lexend-Regular", size: 14))
+                .foregroundStyle(Color(hex: "6d6d6d"))
+            Spacer()
+            Text(value)
+                .font(.custom("Lexend-Regular", size: 15))
+                .foregroundStyle(dimmed ? Color(hex: "6d6d6d") : Color.white)
+                .multilineTextAlignment(.trailing)
+        }
+    }
+}
+
+// MARK: - ProfileTextField
+
+private struct ProfileTextField: View {
+    let placeholder: String
+    @Binding var text: String
+
+    init(_ placeholder: String, text: Binding<String>) {
+        self.placeholder = placeholder
+        self._text = text
+    }
+
+    var body: some View {
+        TextField(placeholder, text: $text)
+            .font(.custom("Lexend-Regular", size: 15))
+            .foregroundStyle(.white)
+            .tint(Color.brand)
+            .padding(.horizontal, 12)
+            .padding(.vertical, 10)
+            .background(Color(hex: "3e3e3e"), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
     }
 }
 

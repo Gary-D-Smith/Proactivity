@@ -50,6 +50,22 @@ class UserService {
         }
     }
     
+    /// Global pause state — true means all experience triggers are suspended
+    var isPaused: Bool {
+        currentUser?.isPaused ?? false
+    }
+
+    func setPaused(_ paused: Bool) {
+        guard let user = currentUser else { return }
+        user.isPaused = paused
+        user.updatedAt = .now
+        do {
+            try modelContext.save()
+        } catch {
+            print("Failed to save pause state: \(error)")
+        }
+    }
+
     /// Get enabled experience IDs
     var enabledExperienceIDs: [UUID] {
         currentUser?.enabledExperienceIDs ?? []

@@ -18,7 +18,10 @@ final class User {
     
     // Store as Data instead of Array<UUID>
     private var enabledExperienceIDsData: Data
-    
+
+    // Global pause flag — suspends all experience triggers without disabling them
+    var isPaused: Bool = false
+
     // Bookkeeping
     var createdAt: Date
     var updatedAt: Date

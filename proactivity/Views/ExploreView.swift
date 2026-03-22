@@ -152,6 +152,21 @@ struct ExploreView: View {
 
     private var cardsSection: some View {
         LazyVStack(spacing: 0) {
+            if userService.isPaused {
+                HStack(spacing: 10) {
+                    Image(systemName: "pause.circle.fill")
+                        .font(.system(size: 16))
+                        .foregroundStyle(Color(hex: "6d6d6d"))
+                    Text("All experiences paused — resume in Profile")
+                        .font(.custom("Lexend-Regular", size: 13))
+                        .foregroundStyle(Color(hex: "6d6d6d"))
+                    Spacer()
+                }
+                .padding(.horizontal, 34)
+                .padding(.top, 20)
+                .padding(.bottom, 4)
+            }
+
             if experiences.isEmpty {
                 VStack(spacing: 16) {
                     Image(systemName: "magnifyingglass")
@@ -209,6 +224,10 @@ private struct ExploreCard: View {
         userService.isExperienceEnabled(exp.experience_ID)
     }
 
+    private var isPaused: Bool {
+        userService.isPaused
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             Text(exp.title)
@@ -252,9 +271,9 @@ private struct ExploreCard: View {
                 Circle()
                     .fill(Color(hex: "181818"))
                     .frame(width: 40, height: 40)
-                Image(systemName: isEnabled ? "checkmark.circle.fill" : "plus.circle")
+                Image(systemName: isEnabled ? (isPaused ? "pause.circle.fill" : "checkmark.circle.fill") : "plus.circle")
                     .font(.system(size: 44, weight: .light))
-                    .foregroundStyle(isEnabled ? Color.brand : Color.white.opacity(0.35))
+                    .foregroundStyle(isEnabled ? (isPaused ? Color(hex: "6d6d6d") : Color.brand) : Color.white.opacity(0.35))
                     .contentTransition(.symbolEffect(.replace))
             }
             .offset(x: 18, y: 12)

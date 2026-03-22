@@ -203,7 +203,24 @@ struct HomeView: View {
 
     private var quickRunSection: some View {
         VStack(alignment: .leading, spacing: 0) {
-            if enabledExperiences.isEmpty {
+            if userService.isPaused {
+                HStack(spacing: 12) {
+                    Image(systemName: "pause.circle.fill")
+                        .font(.system(size: 22))
+                        .foregroundStyle(Color(hex: "6d6d6d"))
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Experiences paused")
+                            .font(.custom("Lexend-Regular", size: 14).weight(.medium))
+                            .foregroundStyle(Color(hex: "c0c0c0"))
+                        Text("Resume in Profile")
+                            .font(.custom("Lexend-Regular", size: 12))
+                            .foregroundStyle(Color(hex: "6d6d6d"))
+                    }
+                    Spacer()
+                }
+                .padding(.horizontal, 22)
+                .padding(.vertical, 20)
+            } else if enabledExperiences.isEmpty {
                 Text("Enable experiences in Explore to run them here")
                     .font(.custom("Lexend-Regular", size: 14))
                     .foregroundStyle(Color(hex: "6d6d6d"))
@@ -226,6 +243,7 @@ struct HomeView: View {
         .padding(.top, 0)
         .padding(.bottom, 16)
         .animation(.easeInOut(duration: 0.3), value: runningExperienceID)
+        .animation(.easeInOut(duration: 0.3), value: userService.isPaused)
     }
 
     // MARK: - Past Flows Section
