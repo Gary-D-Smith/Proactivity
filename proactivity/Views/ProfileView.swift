@@ -66,16 +66,16 @@ struct ProfileView: View {
 
                 // Accent ring — top right, partially off screen
                 Circle()
-                    .strokeBorder(Color.brand.opacity(0.45), lineWidth: 1.5)
+                    .strokeBorder(Color.brand.opacity(0.45), lineWidth: 10)
                     .frame(width: 90, height: 90)
                     .position(x: geo.size.width - 30, y: 10)
 
-                // Small filled dot — right side lower
+                // Red glow — right side lower
                 Circle()
-                    .fill(Color.brandRed.opacity(0.25))
-                    .frame(width: 28, height: 28)
-                    .blur(radius: 6)
-                    .position(x: geo.size.width - 55, y: 230)
+                    .fill(Color.brandGreen.opacity(0.25))
+                    .frame(width: 100, height: 100)
+                    .blur(radius: 20)
+                    .position(x: geo.size.width - 100, y: 230)
             }
             .clipped()
         }
@@ -129,17 +129,14 @@ struct ProfileView: View {
     }
 
     private func sectionLabel(_ title: String, emoji: String) -> some View {
-        HStack(spacing: 8) {
-            Text(emoji).font(.system(size: 18))
-            Text(title)
-                .font(.custom("Lexend-Regular", size: 12).weight(.semibold))
-                .foregroundStyle(Color(hex: "6d6d6d"))
-                .tracking(2)
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(.horizontal, 34)
-        .padding(.top, 28)
-        .padding(.bottom, 4)
+        Text(title)
+            .font(.custom("Lexend-Regular", size: 12).weight(.semibold))
+            .foregroundStyle(Color(hex: "6d6d6d"))
+            .tracking(2)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, 34)
+            .padding(.top, 28)
+            .padding(.bottom, 4)
     }
 
     // MARK: - Pause Card
@@ -151,9 +148,6 @@ struct ProfileView: View {
                 Text(isPaused ? "Experiences paused" : "Experiences active")
                     .font(.custom("Lexend-Regular", size: 16).weight(.semibold))
                     .foregroundStyle(.white)
-                Text(isPaused ? "All triggers are on hold" : "Running normally")
-                    .font(.custom("Lexend-Regular", size: 13))
-                    .foregroundStyle(Color(hex: "6d6d6d"))
             }
             Spacer()
             Toggle("", isOn: Binding(
@@ -193,7 +187,7 @@ struct ProfileView: View {
                 } else {
                     ProfileRow(
                         label: "Name",
-                        value: userService.currentUser?.displayName ?? "Unknown"
+                        value: userService.currentUser?.fullName ?? "Unknown"
                     )
                 }
 

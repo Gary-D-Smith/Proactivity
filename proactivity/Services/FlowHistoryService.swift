@@ -134,7 +134,7 @@ class FlowHistoryService {
         // Try MapOutput first
         if let mapOut = try? history.getOutputAsJSON(MapOutput.self), mapOut.latitude != 0 {
             return WidgetFields(
-                message: mapOut.message,
+                message: mapOut.tagline ?? mapOut.message,
                 outputEmoji: mapOut.emoji,
                 widgetType: "map",
                 mapLatitude: mapOut.latitude,

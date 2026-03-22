@@ -31,66 +31,74 @@ struct MapPinWidgetView: View {
 
     var body: some View {
         GeometryReader { geo in
-            let s = geo.size.width / 165.0  // scale factor
+            let s = geo.size.width / 165.0
+            // Reserve space for 3 tagline lines + top spacing
+            let taglineArea = 50 * s
+            let mapH = geo.size.height - taglineArea - 4 * s  // 4pt top pad
+            let hPad = 3 * s
 
-            ZStack(alignment: .topLeading) {
-
-                // Map image
+            VStack(spacing: 0) {
+                // ── Map image ──────────────────────────────────────────────
                 ZStack {
                     if let img = mapImage {
                         Image(uiImage: img)
                             .resizable()
                             .scaledToFill()
-                            .frame(width: 136 * s, height: 90 * s)
-                            .clipShape(RoundedRectangle(cornerRadius: 15 * s, style: .continuous))
-                    } else {
-                        // Fallback: live Map view if no snapshot
-                        if let lat = flowHistory.mapLatitude, let lon = flowHistory.mapLongitude {
-                            let coord = CLLocationCoordinate2D(latitude: lat, longitude: lon)
-                            Map(position: .constant(
-                                .camera(MapCamera(centerCoordinate: coord, distance: 600, heading: 0, pitch: 0))
-                            )) {
-                                Marker("", coordinate: coord).tint(.red)
-                            }
-                            .disabled(true)
-                            .frame(width: 136 * s, height: 90 * s)
-                            .clipShape(RoundedRectangle(cornerRadius: 15 * s, style: .continuous))
-                        } else {
-                            RoundedRectangle(cornerRadius: 15 * s, style: .continuous)
-                                .fill(Color(white: 0.88))
-                                .frame(width: 136 * s, height: 90 * s)
+                            .frame(width: geo.size.width - hPad * 2, height: mapH)
+                            .clipShape(RoundedRectangle(cornerRadius: 12 * s, style: .continuous))
+                    } else if let lat = flowHistory.mapLatitude, let lon = flowHistory.mapLongitude {
+                        let coord = CLLocationCoordinate2D(latitude: lat, longitude: lon)
+                        Map(position: .constant(
+                            .camera(MapCamera(centerCoordinate: coord, distance: 600, heading: 0, pitch: 0))
+                        )) {
+                            Marker("", coordinate: coord).tint(.red)
                         }
+                        .disabled(true)
+                        .frame(width: geo.size.width - hPad * 2, height: mapH)
+                        .clipShape(RoundedRectangle(cornerRadius: 12 * s, style: .continuous))
+                    } else {
+                        RoundedRectangle(cornerRadius: 12 * s, style: .continuous)
+                            .fill(Color(white: 0.88))
+                            .frame(width: geo.size.width - hPad * 2, height: mapH)
+                    }
+
+                    // Place name chip — anchored to bottom-left of map
+                    if !placeName.isEmpty {
+                        VStack {
+                            Spacer()
+                            HStack {
+                                Text(placeName)
+                                    .font(.custom("Platypi-LightItalic", size: 9 * s))
+                                    .foregroundStyle(.black)
+                                    .lineLimit(1)
+                                    .padding(.horizontal, 6 * s)
+                                    .padding(.vertical, 3 * s)
+                                    .background(Color.white.opacity(0.88), in: RoundedRectangle(cornerRadius: 4 * s, style: .continuous))
+                                    .padding(.leading, 5 * s)
+                                    .padding(.bottom, 5 * s)
+                                Spacer()
+                            }
+                        }
+                        .frame(width: geo.size.width - hPad * 2, height: mapH)
                     }
                 }
                 .overlay(
-                    RoundedRectangle(cornerRadius: 15 * s, style: .continuous)
-                        .strokeBorder(Color(white: 0.85), lineWidth: 5 * s)
+                    RoundedRectangle(cornerRadius: 12 * s, style: .continuous)
+                        .strokeBorder(Color(white: 0.85), lineWidth: 3 * s)
                 )
-                .position(x: (16 + 68) * s, y: (13 + 45) * s)
+                .padding(.top, 4 * s)
+                .padding(.horizontal, hPad)
 
-                // Place name chip — overlaps bottom edge of map
-                if !placeName.isEmpty {
-                    ZStack {
-                        RoundedRectangle(cornerRadius: 5 * s, style: .continuous)
-                            .fill(Color(white: 0.85))
-                        Text(placeName)
-                            .font(.custom("Lexend-Regular", size: 12 * s))
-                            .foregroundStyle(.black)
-                            .lineLimit(1)
-                    }
-                    .frame(width: 116 * s, height: 19 * s)
-                    .clipped()
-                    .position(x: (27 + 58) * s, y: (96 + 9.5) * s)
-                }
-
-                // Message text — centered
+                // ── Tagline ────────────────────────────────────────────────
                 Text(flowHistory.outputMessage)
-                    .font(.custom("Lexend-Regular", size: 15 * s))
+                    .font(.custom("Lexend-Regular", size: 10 * s))
                     .foregroundStyle(.black)
                     .multilineTextAlignment(.center)
                     .lineLimit(3)
-                    .frame(width: 140 * s)
-                    .position(x: 84 * s, y: 136 * s)
+                    .padding(.horizontal, 6 * s)
+                    .padding(.top, 5 * s)
+
+                Spacer(minLength: 0)
             }
             .frame(width: geo.size.width, height: geo.size.height)
         }

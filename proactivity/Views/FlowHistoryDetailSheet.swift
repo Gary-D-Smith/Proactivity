@@ -5,6 +5,7 @@
 
 import SwiftUI
 import UIKit
+import MapKit
 
 // MARK: - Flow History Detail Sheet
 
@@ -182,16 +183,22 @@ struct FlowHistoryDetailSheet: View {
                                             .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
 
                                         if let name = mapPlaceName {
-                                            Text(name)
-                                                .font(.custom("Lexend-Regular", size: 12).weight(.semibold))
-                                                .foregroundStyle(.white)
-                                                .padding(.horizontal, 10)
-                                                .padding(.vertical, 5)
-                                                .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 8))
-                                                .padding(.horizontal, 12)
-                                                .padding(.bottom, 10)
+                                            HStack(spacing: 5) {
+                                                Image(systemName: "map.fill")
+                                                    .font(.system(size: 10, weight: .medium))
+                                                Text(name)
+                                                    .font(.custom("Lexend-Regular", size: 12).weight(.semibold))
+                                            }
+                                            .foregroundStyle(.white)
+                                            .padding(.horizontal, 10)
+                                            .padding(.vertical, 5)
+                                            .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 8))
+                                            .padding(.horizontal, 12)
+                                            .padding(.bottom, 10)
                                         }
                                     }
+                                    .contentShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                                    .onTapGesture { openInMaps() }
                                     .padding(.horizontal, 22)
                                     .padding(.top, 20)
                                 }
@@ -339,6 +346,14 @@ struct FlowHistoryDetailSheet: View {
     }
 
     // MARK: - Actions
+
+    private func openInMaps() {
+        guard case .map(let o) = detectedOutput else { return }
+        let coord = CLLocationCoordinate2D(latitude: o.latitude, longitude: o.longitude)
+        let item = MKMapItem(location: CLLocation(latitude: o.latitude, longitude: o.longitude), address: nil)
+        item.name = o.placeName
+        item.openInMaps(launchOptions: [MKLaunchOptionsMapCenterKey: NSValue(mkCoordinate: coord)])
+    }
 
     private func copyOutput() {
         UIPasteboard.general.string = parsedOutput.shareBody

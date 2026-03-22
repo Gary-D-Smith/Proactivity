@@ -52,6 +52,10 @@ final class AnthropicService {
                     "type": "string",
                     "description": "Name of the place shown on the map pin. Only include for map-type responses."
                 ],
+                "tagline": [
+                    "type": "string",
+                    "description": "For map-type responses only: a short 5–10 word plain-text phrase that motivates the user to visit this location. No markdown, no asterisks. Example: 'History you can walk through today' or 'Your next adventure is right here'."
+                ],
                 "imageUrl": [
                     "type": "string",
                     "description": "Direct URL to a single relevant image (must end in .jpg, .jpeg, .png, or .webp). Only include for photo-type responses when explicitly asked."

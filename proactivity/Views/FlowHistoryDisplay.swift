@@ -48,6 +48,7 @@ struct MapOutput: Codable {
     let style: String
     let emoji: String?
     let message: String
+    let tagline: String?             // short 5–10 word motivational phrase for widget display
     let latitude: Double
     let longitude: Double
     let placeName: String
@@ -59,6 +60,7 @@ struct MapOutput: Codable {
         style               = (try? c.decode(String.self, forKey: .style)) ?? "map"
         emoji               = try? c.decode(String.self, forKey: .emoji)
         message             = try c.decode(String.self, forKey: .message)
+        tagline             = try? c.decode(String.self, forKey: .tagline)
         latitude            = try c.decode(Double.self, forKey: .latitude)
         longitude           = try c.decode(Double.self, forKey: .longitude)
         placeName           = try c.decode(String.self, forKey: .placeName)
@@ -66,12 +68,13 @@ struct MapOutput: Codable {
         sources             = try? c.decode([BasicOutput.Source].self, forKey: .sources)
     }
 
-    init(style: String = "map", emoji: String? = nil, message: String,
+    init(style: String = "map", emoji: String? = nil, message: String, tagline: String? = nil,
          latitude: Double, longitude: Double, placeName: String,
          mapSnapshotFilename: String? = nil, sources: [BasicOutput.Source]? = nil) {
         self.style               = style
         self.emoji               = emoji
         self.message             = message
+        self.tagline             = tagline
         self.latitude            = latitude
         self.longitude           = longitude
         self.placeName           = placeName
@@ -80,7 +83,7 @@ struct MapOutput: Codable {
     }
 
     func withSnapshot(_ filename: String) -> MapOutput {
-        MapOutput(style: style, emoji: emoji, message: message,
+        MapOutput(style: style, emoji: emoji, message: message, tagline: tagline,
                   latitude: latitude, longitude: longitude, placeName: placeName,
                   mapSnapshotFilename: filename, sources: sources)
     }
