@@ -179,9 +179,14 @@ struct FlowHistoryCard: View {
     }
 
     private var relativeTime: String {
+        let now = Date()
+        // If the run time is in the future (skew) or very fresh, just say "now"
+        if flowHistory.timeRun >= now.addingTimeInterval(-1) {
+            return "just now"
+        }
         let formatter = RelativeDateTimeFormatter()
         formatter.unitsStyle = .short
-        return formatter.localizedString(for: flowHistory.timeRun, relativeTo: Date())
+        return formatter.localizedString(for: flowHistory.timeRun, relativeTo: now)
     }
 
     private var chipLabel: String {
@@ -245,7 +250,13 @@ struct FlowHistoryCard: View {
 // MARK: - Loading Skeleton View
 
 struct FlowHistorySkeleton: View {
+    var experience: Experience? = nil
     @State private var opacity: Double = 0.15
+
+    private var chipLabel: String? {
+        guard let exp = experience else { return nil }
+        return exp.img.isEmpty ? exp.title : "\(exp.img) \(exp.title)"
+    }
 
     var body: some View {
         ZStack(alignment: .topLeading) {
@@ -253,28 +264,34 @@ struct FlowHistorySkeleton: View {
                 .fill(Color(hex: "373737"))
 
             VStack(alignment: .leading, spacing: 10) {
-                RoundedRectangle(cornerRadius: 5)
-                    .fill(Color(hex: "d9d9d9").opacity(opacity))
-                    .frame(width: 80, height: 12)
-
+                // 3 Body lines
                 ForEach(0..<3, id: \.self) { _ in
                     RoundedRectangle(cornerRadius: 5)
                         .fill(Color(hex: "d9d9d9").opacity(opacity))
-                        .frame(maxWidth: .infinity, minHeight: 16, maxHeight: 16)
+                        .frame(maxWidth: .infinity)
+                        .frame(height: 16)
                 }
-                RoundedRectangle(cornerRadius: 5)
-                    .fill(Color(hex: "d9d9d9").opacity(opacity))
-                    .frame(width: 120, height: 16)
             }
             .padding(.horizontal, 20)
             .padding(.top, 32)
             .padding(.bottom, 20)
         }
         .overlay(alignment: .topLeading) {
-            RoundedRectangle(cornerRadius: 5)
-                .fill(Color(hex: "444444").opacity(opacity * 2))
-                .frame(width: 110, height: 26)
-                .offset(x: 16, y: -14)
+            if let label = chipLabel {
+                Text(label)
+                    .font(.custom("Lexend-Regular", size: 13))
+                    .foregroundStyle(.white)
+                    .lineLimit(1)
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 5)
+                    .background(Color(hex: "444444"), in: RoundedRectangle(cornerRadius: 5))
+                    .offset(x: 16, y: -8)
+            } else {
+                RoundedRectangle(cornerRadius: 5)
+                    .fill(Color(hex: "444444").opacity(opacity * 2))
+                    .frame(width: 110, height: 26)
+                    .offset(x: 16, y: -8)
+            }
         }
         .padding(.top, 14)
         .onAppear {

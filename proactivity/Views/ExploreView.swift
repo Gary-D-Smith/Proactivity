@@ -217,6 +217,7 @@ private struct ExploreCard: View {
     let exp: Experience
     let onTap: () -> Void
     @Environment(UserService.self) private var userService
+    @Environment(ProcessingStateService.self) private var processingStateService
     @Environment(\.firebaseService) private var firebaseService
     @Environment(\.pushNotificationService) private var pushNotificationService
 
@@ -278,13 +279,34 @@ private struct ExploreCard: View {
             }
             .offset(x: 18, y: 12)
             .onTapGesture {
-                Task {
-                    await userService.toggleExperienceWithSync(
-                        exp.experience_ID,
-                        experience: exp,
-                        firebaseService: firebaseService,
-                        pushService: pushNotificationService
-                    )
+                let wasEnabled = userService.isExperienceEnabled(exp.experience_ID)
+                let localProcessingService = processingStateService
+                let localFirebase = firebaseService
+                let localUser = userService
+                let localPush = pushNotificationService
+                
+                if !wasEnabled {
+                    localProcessingService.markAsLoading(exp.experience_ID.uuidString)
+                }
+                
+                Task.detached { @MainActor in
+                    if !wasEnabled {
+                        defer { localProcessingService.clearProcessingState(exp.experience_ID.uuidString) }
+                        await localUser.toggleExperienceWithSync(
+                            exp.experience_ID,
+                            experience: exp,
+                            firebaseService: localFirebase,
+                            pushService: localPush
+                        )
+                        _ = try? await localFirebase?.fetchLatestResults()
+                    } else {
+                        await localUser.toggleExperienceWithSync(
+                            exp.experience_ID,
+                            experience: exp,
+                            firebaseService: localFirebase,
+                            pushService: localPush
+                        )
+                    }
                 }
             }
         }

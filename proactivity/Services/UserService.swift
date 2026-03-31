@@ -145,10 +145,17 @@ class UserService {
                 try await firebase.cancelExperienceTrigger(experienceId: experienceID.uuidString)
             }
 
-            // Update enabled experiences list on server
+            // Update enabled experiences list on server — must happen before runExperienceNow
+            // so the server sees the experience as enabled when it checks
             print("[UserService] Syncing enabled experiences to Firebase: \(user.enabledExperienceIDs.map { $0.uuidString })")
             try await firebase.updateEnabledExperiences(user.enabledExperienceIDs)
             print("[UserService] Successfully synced enabled experiences to Firebase")
+
+            // Run immediately on enable so user sees a result right away
+            if isNowEnabled {
+                print("[UserService] Triggering immediate run for newly enabled experience")
+                try await firebase.runExperienceNow(experienceId: experienceID.uuidString)
+            }
 
             // Re-sync widget experience picker with updated enabled list
             if let allExperiences = try? modelContext.fetch(FetchDescriptor<Experience>()) {

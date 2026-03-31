@@ -32,7 +32,7 @@ final class ProcessingStateService {
     private var listeners: [String: ListenerRegistration] = [:]
     private(set) var processingStates: [String: ExperienceProcessingInfo] = [:]
 
-    private let db = Firestore.firestore()
+    private var db: Firestore { Firestore.firestore() }
 
     /// Start listening to processing state changes for an experience
     func listenToExperienceState(userId: String, experienceId: String) {
@@ -99,11 +99,44 @@ final class ProcessingStateService {
         processingStates[experienceId]
     }
 
+    /// Optimistically mark an experience as loading before Firestore responds.
+    /// Called when an experience is enabled from ExploreView so the skeleton
+    /// appears on HomeView immediately. Firestore will overwrite this once it fires.
+    func markAsLoading(_ experienceId: String) {
+        processingStates[experienceId] = ExperienceProcessingInfo(
+            experienceId: experienceId,
+            state: .processing,
+            lastResult: nil,
+            generatedAt: nil,
+            error: nil
+        )
+    }
+
+    /// Extinguishes the processing state forcefully.
+    func clearProcessingState(_ experienceId: String) {
+        let info = processingStates[experienceId]
+        processingStates[experienceId] = ExperienceProcessingInfo(
+            experienceId: experienceId,
+            state: .idle,
+            lastResult: info?.lastResult,
+            generatedAt: info?.generatedAt,
+            error: info?.error
+        )
+    }
+
     // MARK: - Private
 
     private func updateStateFromSnapshot(experienceId: String, data: [String: Any]) {
         let stateString = data["processingState"] as? String ?? "idle"
-        let state = ProcessingState(rawValue: stateString) ?? .idle
+        let newState = ProcessingState(rawValue: stateString) ?? .idle
+
+        let currentState = processingStates[experienceId]?.state ?? .idle
+        
+        // Prevent late Firestore websockets from pulling a terminated run back into loading
+        if newState == .processing && currentState == .idle {
+            // We manually cleared it, ignore this late packet
+            return
+        }
 
         let result = data["result"] as? String
 
@@ -116,7 +149,7 @@ final class ProcessingStateService {
 
         processingStates[experienceId] = ExperienceProcessingInfo(
             experienceId: experienceId,
-            state: state,
+            state: newState,
             lastResult: result,
             generatedAt: generatedAt,
             error: error

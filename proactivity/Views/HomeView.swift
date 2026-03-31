@@ -7,8 +7,6 @@
 
 import SwiftUI
 import SwiftData
-import CoreLocation
-import MapKit
 
 // MARK: - Sheet
 
@@ -28,15 +26,17 @@ struct HomeView: View {
     @Environment(\.modelContext) private var modelContext
     @Environment(UserService.self) private var userService
     @Environment(FlowHistoryService.self) private var flowHistoryService
-    @Environment(AnthropicService.self) private var anthropicService
     @Environment(\.firebaseService) private var firebaseService
-    @Environment(\.processingStateService) private var processingStateService
+    @Environment(ProcessingStateService.self) private var processingStateService
     @Environment(\.pushNotificationService) private var pushNotificationService
     @Query private var experiences: [Experience]
     @Query(sort: \FlowHistory.timeRun, order: .reverse) private var flowHistory: [FlowHistory]
-    @State private var runningExperienceID: UUID?
     @State private var isRefreshing = false
     @State private var activeSheet: HomeSheet?
+    /// Ordered list of experience IDs currently occupying a loading slot in the feed.
+    @State private var loadingSlotIDs: [UUID] = []
+    /// Maps experience ID → the FlowHistory that just arrived, used to cross-fade card over skeleton.
+    @State private var fadingInCards: [UUID: FlowHistory] = [:]
     @Binding var deepLinkFlowHistoryID: UUID?
 
     init(deepLinkFlowHistoryID: Binding<UUID?> = .constant(nil)) {
@@ -47,9 +47,48 @@ struct HomeView: View {
         experiences.filter { userService.isExperienceEnabled($0.experience_ID) }
     }
 
+    /// IDs of all experiences currently running — combines direct run button taps
+    /// and server-side processing state so multiple concurrent runs are tracked.
+    private var processingExperienceIDs: Set<UUID> {
+        var ids = Set<UUID>()
+        for exp in enabledExperiences {
+            if processingStateService.processingStates[exp.experience_ID.uuidString]?.state == .processing {
+                ids.insert(exp.experience_ID)
+            }
+        }
+        return ids
+    }
+
+    private func startProcessingListeners() {
+        guard let userId = userService.currentUser?.userID else { return }
+        for exp in enabledExperiences {
+            processingStateService.listenToExperienceState(userId: userId.uuidString, experienceId: exp.experience_ID.uuidString)
+        }
+    }
+
     var userFlowHistory: [FlowHistory] {
         guard let userID = userService.currentUser?.userID else { return [] }
         return flowHistory.filter { $0.userID == userID }
+    }
+
+    /// History items not currently being shown inside a loading slot (to avoid duplication).
+    private var regularFlowHistory: [FlowHistory] {
+        let fadingHistoryIDs = Set(fadingInCards.values.map(\.historyID))
+        return userFlowHistory.filter { !fadingHistoryIDs.contains($0.historyID) }
+    }
+
+    /// Adds any currently-processing experience IDs to the loading slot list
+    /// and ensures any stuck slots from missed updates are cleared.
+    private func syncLoadingSlotsFromProcessing() {
+        for id in processingExperienceIDs where !loadingSlotIDs.contains(id) {
+            loadingSlotIDs.insert(id, at: 0)
+        }
+        
+        let staleIDs = loadingSlotIDs.filter { !processingExperienceIDs.contains($0) }
+        for id in staleIDs {
+            // Trigger cleanup for slots that stopped processing while we were away
+            triggerFadeIn(for: id)
+        }
     }
 
     // MARK: - Time-based
@@ -131,6 +170,32 @@ struct HomeView: View {
                 )
             case .experience(let exp):
                 ExperienceDetailSheet(exp: exp)
+            }
+        }
+        .onAppear {
+            startProcessingListeners()
+            syncLoadingSlotsFromProcessing()
+        }
+        .onChange(of: enabledExperiences.count) { startProcessingListeners() }
+        .onChange(of: processingExperienceIDs) { oldIDs, newIDs in
+            // Add newly processing experiences as slots
+            let added = newIDs.subtracting(oldIDs)
+            for id in added where !loadingSlotIDs.contains(id) {
+                loadingSlotIDs.insert(id, at: 0)
+            }
+            // When an experience stops processing, trigger fade-in for its slot
+            let removed = oldIDs.subtracting(newIDs)
+            for id in removed where loadingSlotIDs.contains(id) {
+                triggerFadeIn(for: id)
+            }
+        }
+        .onChange(of: userFlowHistory) { oldHistory, newHistory in
+            // Fallback: catch new history items whose slot is still active
+            let oldIDs = Set(oldHistory.map(\.historyID))
+            for item in newHistory where !oldIDs.contains(item.historyID) {
+                guard loadingSlotIDs.contains(item.experienceID),
+                      fadingInCards[item.experienceID] == nil else { continue }
+                triggerFadeIn(for: item.experienceID)
             }
         }
         .onChange(of: deepLinkFlowHistoryID) { _, newID in
@@ -256,9 +321,27 @@ struct HomeView: View {
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(alignment: .top, spacing: 12) {
                         ForEach(enabledExperiences, id: \.experience_ID) { exp in
-                            HomeRunButton(experience: exp, runningExperienceID: $runningExperienceID) {
-                                activeSheet = .experience(exp)
-                            }
+                            HomeRunButton(
+                                experience: exp,
+                                isRunning: processingStateService.processingStates[exp.experience_ID.uuidString]?.state == .processing,
+                                onRun: {
+                                    let localProcessingService = processingStateService
+                                    let localFirebase = firebaseService
+                                    
+                                    localProcessingService.markAsLoading(exp.experience_ID.uuidString)
+                                    Task.detached { @MainActor in
+                                        defer { localProcessingService.clearProcessingState(exp.experience_ID.uuidString) }
+                                        do {
+                                            guard let fb = localFirebase else { return }
+                                            try await fb.runExperienceNow(experienceId: exp.experience_ID.uuidString)
+                                            _ = try? await fb.fetchLatestResults()
+                                        } catch { }
+                                    }
+                                },
+                                onCardTap: {
+                                    activeSheet = .experience(exp)
+                                }
+                            )
                         }
                     }
                     .padding(.horizontal, 22)
@@ -268,7 +351,7 @@ struct HomeView: View {
         }
         .padding(.top, 0)
         .padding(.bottom, 16)
-        .animation(.easeInOut(duration: 0.3), value: runningExperienceID)
+        .animation(.easeInOut(duration: 0.4), value: processingExperienceIDs.count)
         .animation(.easeInOut(duration: 0.3), value: userService.isPaused)
     }
 
@@ -290,20 +373,37 @@ struct HomeView: View {
             }
 
             LazyVStack(spacing: 24) {
-                if runningExperienceID != nil {
-                    FlowHistorySkeleton()
-                        .padding(.horizontal, 22)
-                        .transition(.opacity.combined(with: .scale(scale: 0.95)))
+                // One slot per loading experience — shows skeleton until result arrives,
+                // then cross-fades the completed card in at the same position.
+                ForEach(loadingSlotIDs, id: \.self) { expID in
+                    ZStack {
+                        FlowHistorySkeleton(experience: experiences.first { $0.experience_ID == expID })
+                            .opacity(fadingInCards[expID] == nil ? 1 : 0)
+                            .animation(.easeInOut(duration: 0.35), value: fadingInCards[expID] == nil)
+
+                        if let history = fadingInCards[expID] {
+                            Button { activeSheet = .flowHistory(history) } label: {
+                                FlowHistoryCard(
+                                    flowHistory: history,
+                                    experience: experiences.first { $0.experience_ID == expID }
+                                )
+                            }
+                            .buttonStyle(.plain)
+                            .transition(.opacity)
+                        }
+                    }
+                    .padding(.horizontal, 22)
+                    .animation(.easeInOut(duration: 0.35), value: fadingInCards[expID] != nil)
                 }
 
-                if userFlowHistory.isEmpty && runningExperienceID == nil {
+                if regularFlowHistory.isEmpty && loadingSlotIDs.isEmpty {
                     Text("No flows yet — run an experience to get started")
                         .font(.custom("Lexend-Regular", size: 14))
                         .foregroundStyle(Color(hex: "6d6d6d"))
                         .padding(.horizontal, 22)
                         .padding(.vertical, 20)
                 } else {
-                    ForEach(userFlowHistory, id: \.historyID) { history in
+                    ForEach(regularFlowHistory, id: \.historyID) { history in
                         Button { activeSheet = .flowHistory(history) } label: {
                             FlowHistoryCard(
                                 flowHistory: history,
@@ -316,8 +416,8 @@ struct HomeView: View {
                     }
                 }
             }
-            .animation(.easeInOut(duration: 0.3), value: runningExperienceID)
-            .animation(.easeInOut(duration: 0.3), value: userFlowHistory.count)
+            .animation(.easeInOut(duration: 0.4), value: loadingSlotIDs.count)
+            .animation(.easeInOut(duration: 0.4), value: regularFlowHistory.count)
         }
         .padding(.top, 8)
     }
@@ -345,20 +445,42 @@ struct HomeView: View {
         guard let userID = userService.currentUser?.userID else { return }
         flowHistoryService.deleteAllHistoryForUser(userID)
     }
+
+    private func triggerFadeIn(for experienceID: UUID) {
+        // Fallback or early return: if we already triggered fade for this ID, skip to avoid double animate
+        guard fadingInCards[experienceID] == nil else { return }
+        
+        // Grab the most recent flow history for this experience ID
+        // (because it could be newly inserted or updated)
+        guard let history = userFlowHistory.first(where: { $0.experienceID == experienceID }) else {
+            // Unlikely: no history found at all, just clear the loading slot
+            if let idx = loadingSlotIDs.firstIndex(of: experienceID) {
+                loadingSlotIDs.remove(at: idx)
+            }
+            return
+        }
+
+        fadingInCards[experienceID] = history
+        
+        // Remove from slot list after user has a moment to see the card
+        Task { @MainActor in
+            try? await Task.sleep(nanoseconds: 1_500_000_000)
+            // Cleanup state
+            if let idx = loadingSlotIDs.firstIndex(of: experienceID) {
+                loadingSlotIDs.remove(at: idx)
+            }
+            fadingInCards[experienceID] = nil
+        }
+    }
 }
 
 // MARK: - Home Run Button (compact horizontal-scroll card)
 
 private struct HomeRunButton: View {
     let experience: Experience
-    @Binding var runningExperienceID: UUID?
+    let isRunning: Bool
+    var onRun: () -> Void
     var onCardTap: () -> Void
-    @Environment(AnthropicService.self) private var anthropicService
-    @Environment(FlowHistoryService.self) private var flowHistoryService
-    @Environment(UserService.self) private var userService
-    @Environment(\.locationService) private var locationService
-
-    private var isRunning: Bool { runningExperienceID == experience.experience_ID }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -379,8 +501,7 @@ private struct HomeRunButton: View {
 
             Button(action: {
                 guard !isRunning else { return }
-                runningExperienceID = experience.experience_ID
-                Task { await runExperience() }
+                onRun()
             }) {
                 ZStack {
                     if isRunning {
@@ -408,115 +529,6 @@ private struct HomeRunButton: View {
         .onTapGesture { onCardTap() }
     }
 
-    private func runExperience() async {
-        defer { Task { @MainActor in runningExperienceID = nil } }
-        do {
-            struct FlowSpecLocal: Codable { let prompt: String; let needsWebSearch: Bool?; let outputLength: String? }
-            guard let flowSpec = try? JSONDecoder().decode(FlowSpecLocal.self, from: experience.flowJSON) else { return }
-            let outputSpec = (try? JSONDecoder().decode(OutputSpec.self, from: experience.outputSpecsJSON))
-
-            // Build context system prompt (time always; location if available)
-            var contextLines = ["Current time: \(DateFormatter.localizedString(from: .now, dateStyle: .full, timeStyle: .short))"]
-            if let loc = locationService?.lastLocation {
-                contextLines.append("User coordinates: \(loc.coordinate.latitude), \(loc.coordinate.longitude)")
-            }
-            let systemPrompt = contextLines.joined(separator: "\n")
-
-            let useWebSearch = flowSpec.needsWebSearch == true
-            let response = try await anthropicService.createChatCompletion(
-                prompt: flowSpec.prompt,
-                systemPrompt: systemPrompt,
-                useWebSearch: useWebSearch,
-                outputLength: flowSpec.outputLength
-            )
-            guard let responseData = response.data(using: .utf8) else { return }
-            guard let userID = userService.currentUser?.userID else { return }
-
-            let widgetKind = outputSpec?.widget
-
-            if widgetKind == "map",
-               let mapOut = try? JSONDecoder().decode(MapOutput.self, from: responseData),
-               mapOut.latitude != 0 {
-                // Map output — generate a static snapshot then preserve all fields
-                let coord = CLLocationCoordinate2D(latitude: mapOut.latitude, longitude: mapOut.longitude)
-                let snapshotFilename = await generateAndCacheMapSnapshot(coordinate: coord)
-                let finalMapOut = snapshotFilename != nil ? mapOut.withSnapshot(snapshotFilename!) : mapOut
-                let outputData = try JSONEncoder().encode(finalMapOut)
-                _ = flowHistoryService.createHistoryEntry(
-                    experienceID: experience.experience_ID,
-                    userID: userID,
-                    title: experience.title,
-                    outputData: outputData
-                )
-            } else if widgetKind == "photo",
-                      var photoOut = try? JSONDecoder().decode(PhotoOutput.self, from: responseData) {
-                // Photo output — download image if URL present
-                if let imageUrl = photoOut.imageUrl {
-                    let filename = await flowHistoryService.downloadAndCacheImage(from: imageUrl)
-                    if let filename {
-                        photoOut = photoOut.withCacheFilename(filename)
-                    }
-                }
-                let outputData = try JSONEncoder().encode(photoOut)
-                _ = flowHistoryService.createHistoryEntry(
-                    experienceID: experience.experience_ID,
-                    userID: userID,
-                    title: experience.title,
-                    outputData: outputData
-                )
-            } else {
-                // Standard text output
-                let basicOutput: BasicOutput
-                if let parsed = try? JSONDecoder().decode(BasicOutput.self, from: responseData) {
-                    basicOutput = parsed
-                } else {
-                    basicOutput = BasicOutput(style: "basic", emoji: nil, message: response)
-                }
-                let outputData = try JSONEncoder().encode(basicOutput)
-                _ = flowHistoryService.createHistoryEntry(
-                    experienceID: experience.experience_ID,
-                    userID: userID,
-                    title: experience.title,
-                    outputData: outputData
-                )
-            }
-            try? await Task.sleep(nanoseconds: 300_000_000)
-        } catch {
-            print("HomeRunButton: failed to run experience: \(error)")
-        }
-    }
-
-    /// Generates a static map snapshot for the widget and caches it in the App Group container.
-    private func generateAndCacheMapSnapshot(coordinate: CLLocationCoordinate2D) async -> String? {
-        let options = MKMapSnapshotter.Options()
-        options.region = MKCoordinateRegion(center: coordinate,
-                                            latitudinalMeters: 600,
-                                            longitudinalMeters: 600)
-        // @2x resolution for the widget image (136×90pt design, rendered at 272×180px)
-        options.size = CGSize(width: 272, height: 180)
-        let config = MKStandardMapConfiguration()
-        config.pointOfInterestFilter = .includingAll
-        options.preferredConfiguration = config
-
-        guard let snapshot = try? await MKMapSnapshotter(options: options).start() else { return nil }
-
-        // Draw a red pin marker on the snapshot at the coordinate
-        let image = UIGraphicsImageRenderer(size: options.size).image { _ in
-            snapshot.image.draw(at: .zero)
-            let point = snapshot.point(for: coordinate)
-            let pinImg = UIImage(systemName: "mappin.circle.fill")?
-                .withTintColor(.systemRed, renderingMode: .alwaysOriginal)
-            let pinSize = CGSize(width: 24, height: 24)
-            pinImg?.draw(in: CGRect(
-                x: point.x - pinSize.width / 2,
-                y: point.y - pinSize.height,
-                width: pinSize.width,
-                height: pinSize.height
-            ))
-        }
-
-        guard let data = image.jpegData(compressionQuality: 0.85) else { return nil }
-        let filename = "\(UUID().uuidString)_map.jpg"
-        return WidgetDataService.shared.saveImageToAppGroup(data: data, filename: filename) ? filename : nil
-    }
 }
+
+// MARK: - Previews

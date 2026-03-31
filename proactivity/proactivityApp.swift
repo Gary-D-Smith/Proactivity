@@ -49,7 +49,7 @@ struct proactivityApp: App {
     // Services
     @State private var firebaseService: FirebaseService?
     @State private var pushNotificationService: PushNotificationService?
-    @State private var processingStateService: ProcessingStateService?
+    @State private var processingStateService = ProcessingStateService()
     @State private var locationService: LocationService?
 
     @Environment(\.scenePhase) private var scenePhase
@@ -61,10 +61,9 @@ struct proactivityApp: App {
                 .environment(ExperienceService(modelContext: sharedModelContainer.mainContext))
                 .environment(UserService(modelContext: sharedModelContainer.mainContext))
                 .environment(FlowHistoryService(modelContext: sharedModelContainer.mainContext))
-                .environment(AnthropicService())
                 .environment(\.firebaseService, firebaseService)
                 .environment(\.pushNotificationService, pushNotificationService)
-                .environment(\.processingStateService, processingStateService)
+                .environment(processingStateService)
                 .environment(\.locationService, locationService)
                 .task {
                     await setupServices()
@@ -101,9 +100,7 @@ struct proactivityApp: App {
         push.configure(firebaseService: firebase)
         self.pushNotificationService = push
 
-        // Initialize processing state service for real-time Firestore updates
-        let processing = ProcessingStateService()
-        self.processingStateService = processing
+        // processingStateService is initialized eagerly as a non-optional @State
 
         // Configure app delegate with services
         appDelegate.modelContext = context

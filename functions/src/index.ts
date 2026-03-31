@@ -30,6 +30,7 @@ const db = admin.firestore();
 interface ExecuteExperienceOptions {
   rescheduleInterval: boolean;
   sendPush: boolean;
+  skipEnabledCheck?: boolean;
 }
 
 async function executeExperienceForUser(
@@ -46,8 +47,8 @@ async function executeExperienceForUser(
   }
   const user = userDoc.data() as FirestoreUser;
 
-  // Check if experience is still enabled
-  if (!user.enabledExperienceIds?.includes(experienceId)) {
+  // Check if experience is still enabled (skip for explicit user-triggered runs)
+  if (!options.skipEnabledCheck && !user.enabledExperienceIds?.includes(experienceId)) {
     throw new HttpsError("failed-precondition", "Experience is not enabled");
   }
 
@@ -460,6 +461,7 @@ export const runExperienceNow = onCall<{
   await executeExperienceForUser(userId, experienceId, {
     rescheduleInterval: false,
     sendPush: true,
+    skipEnabledCheck: true,
   });
 
   return { success: true };
