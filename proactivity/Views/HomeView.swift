@@ -37,6 +37,7 @@ struct HomeView: View {
     @State private var loadingSlotIDs: [UUID] = []
     /// Maps experience ID → the FlowHistory that just arrived, used to cross-fade card over skeleton.
     @State private var fadingInCards: [UUID: FlowHistory] = [:]
+    @State private var lastRefreshDate = Date()
     @Binding var deepLinkFlowHistoryID: UUID?
 
     init(deepLinkFlowHistoryID: Binding<UUID?> = .constant(nil)) {
@@ -385,7 +386,8 @@ struct HomeView: View {
                             Button { activeSheet = .flowHistory(history) } label: {
                                 FlowHistoryCard(
                                     flowHistory: history,
-                                    experience: experiences.first { $0.experience_ID == expID }
+                                    experience: experiences.first { $0.experience_ID == expID },
+                                    refreshTrigger: lastRefreshDate
                                 )
                             }
                             .buttonStyle(.plain)
@@ -407,7 +409,8 @@ struct HomeView: View {
                         Button { activeSheet = .flowHistory(history) } label: {
                             FlowHistoryCard(
                                 flowHistory: history,
-                                experience: experiences.first { $0.experience_ID == history.experienceID }
+                                experience: experiences.first { $0.experience_ID == history.experienceID },
+                                refreshTrigger: lastRefreshDate
                             )
                         }
                         .buttonStyle(.plain)
@@ -436,6 +439,7 @@ struct HomeView: View {
         do {
             let results = try await firebase.fetchLatestResults()
             print("Fetched \(results.count) results from Firebase")
+            lastRefreshDate = Date()
         } catch {
             print("Error fetching Firebase results: \(error)")
         }

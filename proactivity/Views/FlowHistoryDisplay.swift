@@ -129,6 +129,7 @@ struct PhotoOutput: Codable {
 struct FlowHistoryCard: View {
     let flowHistory: FlowHistory
     let experience: Experience?
+    let refreshTrigger: Date?
 
     private var outputMessage: String {
         guard let outputString = flowHistory.getOutputAsString() else {
@@ -179,7 +180,7 @@ struct FlowHistoryCard: View {
     }
 
     private var relativeTime: String {
-        let now = Date()
+        let now = refreshTrigger ?? Date()
         // If the run time is in the future (skew) or very fresh, just say "now"
         if flowHistory.timeRun >= now.addingTimeInterval(-1) {
             return "just now"
