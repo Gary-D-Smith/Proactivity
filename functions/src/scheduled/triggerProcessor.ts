@@ -14,6 +14,7 @@ import {
 import { triggerEngine } from "../services/triggerEngine";
 import { anthropicService } from "../services/anthropic";
 import { pushService } from "../services/pushService";
+import { searchImage } from "../services/imageSearch";
 
 // Get Firestore instance lazily (after Firebase is initialized)
 const getDb = () => admin.firestore();
@@ -187,7 +188,7 @@ async function executeExperience(
 
     console.log(`Processing state set for experience: ${experience.title}`);
 
-    // Call Anthropic API (returns JSON: {"emoji":"...","message":"..."})
+    // Call Anthropic API (returns structured JSON via tool use)
     const result = await anthropicService.createTriggeredCompletion(
       experience.prompt,
       {
@@ -196,6 +197,7 @@ async function executeExperience(
         additionalContext: {
           timezone: user.timezone || "UTC",
         },
+        widgetType: experience.outputSpec?.widget,
       }
     );
 
@@ -208,12 +210,31 @@ async function executeExperience(
       // result is plain text — no emoji to extract
     }
 
+    // For photo widgets: resolve imageQuery → imageUrl (Places first, Unsplash fallback)
+    // For map widgets: fetch a venue photo (Places only) and inject as placePhotoUrl
+    let resolvedResult = result;
+    const widget = experience.outputSpec?.widget;
+    if (widget === "photo" || widget === "map") {
+      try {
+        const parsed = JSON.parse(result) as { imageQuery?: string; imageUrl?: string; placeName?: string; placePhotoUrl?: string };
+        if (widget === "photo" && parsed.imageQuery && !parsed.imageUrl) {
+          const imageUrl = await searchImage(parsed.imageQuery, userId);
+          if (imageUrl) resolvedResult = JSON.stringify({ ...parsed, imageUrl });
+        } else if (widget === "map" && parsed.placeName && !parsed.placePhotoUrl) {
+          const placePhotoUrl = await searchImage(parsed.placeName, userId);
+          if (placePhotoUrl) resolvedResult = JSON.stringify({ ...parsed, placePhotoUrl });
+        }
+      } catch {
+        // Non-fatal — result stays as-is
+      }
+    }
+
     // Store the completed result
     const userResult: FirestoreUserResult = {
       experienceId: experience.experienceId,
       experienceTitle: experience.title,
       experienceEmoji: experience.emoji,
-      result,
+      result: resolvedResult,
       outputEmoji,
       generatedAt: admin.firestore.Timestamp.now(),
       triggerType: experience.triggerConfig.type,

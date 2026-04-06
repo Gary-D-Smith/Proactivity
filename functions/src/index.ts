@@ -18,6 +18,7 @@ import {
 import { anthropicService } from "./services/anthropic";
 import { pushService } from "./services/pushService";
 import { contextResolver } from "./services/contextResolver";
+import { searchImage, unsplashKey, placesApiKey } from "./services/imageSearch";
 
 // Initialize Firebase Admin with explicit credential
 admin.initializeApp({
@@ -97,8 +98,30 @@ async function executeExperienceForUser(
           timezone: user.timezone || "UTC",
         },
         resolvedContext,
+        widgetType: experience.outputSpec?.widget,
+        needsWebSearch: experience.needsWebSearch,
+        outputLength: experience.outputLength,
       }
     );
+
+    // For photo widgets: resolve imageQuery → imageUrl (Places first, Unsplash fallback)
+    // For map widgets: fetch a venue photo (Places only) and inject as placePhotoUrl
+    let resolvedResult = result;
+    const widget = experience.outputSpec?.widget;
+    if (widget === "photo" || widget === "map") {
+      try {
+        const parsed = JSON.parse(result) as { imageQuery?: string; imageUrl?: string; placeName?: string; placePhotoUrl?: string };
+        if (widget === "photo" && parsed.imageQuery && !parsed.imageUrl) {
+          const imageUrl = await searchImage(parsed.imageQuery, userId);
+          if (imageUrl) resolvedResult = JSON.stringify({ ...parsed, imageUrl });
+        } else if (widget === "map" && parsed.placeName && !parsed.placePhotoUrl) {
+          const placePhotoUrl = await searchImage(parsed.placeName, userId);
+          if (placePhotoUrl) resolvedResult = JSON.stringify({ ...parsed, placePhotoUrl });
+        }
+      } catch {
+        // Non-fatal — result stays as-is
+      }
+    }
 
     // Store completed result
     await resultRef.set(
@@ -106,7 +129,7 @@ async function executeExperienceForUser(
         experienceId: experience.experienceId,
         experienceTitle: experience.title,
         experienceEmoji: experience.emoji,
-        result,
+        result: resolvedResult,
         generatedAt: admin.firestore.Timestamp.now(),
         triggerType: experience.triggerConfig.type,
         processingState: "completed",
@@ -216,8 +239,11 @@ export const syncExperience = onCall<{
   prompt: string;
   triggerConfig: TriggerConfig;
   contextDependencies?: string[];
+  needsWebSearch?: boolean;
+  outputLength?: string;
   outputSpec?: {
     style: string;
+    widget?: string;
     includeImages?: boolean;
   };
 }>(async (request) => {
@@ -229,6 +255,8 @@ export const syncExperience = onCall<{
     prompt,
     triggerConfig,
     contextDependencies,
+    needsWebSearch,
+    outputLength,
     outputSpec,
   } = request.data;
 
@@ -253,6 +281,8 @@ export const syncExperience = onCall<{
       prompt,
       triggerConfig,
       contextDependencies: (contextDependencies || []) as ContextDependency[],
+      needsWebSearch: needsWebSearch ?? false,
+      outputLength: outputLength ?? "medium",
       outputSpec: outputSpec || { style: "basic" },
       createdAt: FieldValue.serverTimestamp(),
       updatedAt: FieldValue.serverTimestamp(),
@@ -402,7 +432,7 @@ export const updateUserContext = onCall<{
  * HTTP endpoint - Called by Cloud Tasks to execute an experience trigger
  * This is the heart of the scheduling system
  */
-export const executeExperienceTrigger = onRequest(async (req, res) => {
+export const executeExperienceTrigger = onRequest({ secrets: [unsplashKey, placesApiKey] }, async (req, res) => {
   // Verify this is a POST request
   if (req.method !== "POST") {
     res.status(405).send("Method not allowed");
@@ -448,7 +478,7 @@ export const executeExperienceTrigger = onRequest(async (req, res) => {
 export const runExperienceNow = onCall<{
   userId: string;
   experienceId: string;
-}>(async (request) => {
+}>({ secrets: [unsplashKey, placesApiKey] }, async (request) => {
   const { userId, experienceId } = request.data;
 
   if (!userId || !experienceId) {

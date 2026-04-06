@@ -79,8 +79,11 @@ export interface FirestoreExperience {
   contextDependencies?: ContextDependency[];
   outputSpec: {
     style: string;
+    widget?: string;       // "card" | "map" | "photo" | "list" | "carousel"
     includeImages?: boolean;
   };
+  needsWebSearch?: boolean;
+  outputLength?: string;  // "short" | "medium" | "long"
   createdAt: FirebaseFirestore.Timestamp;
   updatedAt: FirebaseFirestore.Timestamp;
 }
@@ -151,6 +154,9 @@ export interface AnthropicResponse {
     type: string;
     text?: string;
     input?: Record<string, unknown>;
+    name?: string;
+    id?: string;
+    output?: string;
   }>;
   model: string;
   stop_reason: string;

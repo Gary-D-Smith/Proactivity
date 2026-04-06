@@ -335,7 +335,7 @@ struct HomeView: View {
                                         do {
                                             guard let fb = localFirebase else { return }
                                             try await fb.runExperienceNow(experienceId: exp.experience_ID.uuidString)
-                                            _ = try? await fb.fetchLatestResults()
+                                            // Push notification will trigger fetchLatestResults — no need to call it here too
                                         } catch { }
                                     }
                                 },

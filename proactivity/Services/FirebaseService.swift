@@ -17,6 +17,8 @@ import FirebaseFunctions
 final class FirebaseService {
     private let modelContext: ModelContext
     private var userId: String?
+    // Tracks experience IDs currently being saved to prevent duplicate concurrent writes
+    private var savingExperienceIDs: Set<String> = []
 
     // MARK: - Firestore Result Model
     struct ServerResult: Codable {
@@ -75,13 +77,17 @@ final class FirebaseService {
         // Convert to server format
         let triggerConfig = convertTriggerSpec(triggerData)
 
-        // Decode contextDependencies from flowJSON
-        let contextDeps: [String]
-        if let flowSpec = try? JSONDecoder().decode(FlowSpec.self, from: experience.flowJSON),
-           let deps = flowSpec.contextDependencies {
-            contextDeps = deps
-        } else {
-            contextDeps = []
+        // Decode flow metadata
+        let flowSpec = try? JSONDecoder().decode(FlowSpec.self, from: experience.flowJSON)
+        let contextDeps = flowSpec?.contextDependencies ?? []
+        let needsWebSearch = flowSpec?.needsWebSearch ?? false
+        let outputLength = flowSpec?.outputLength ?? "medium"
+
+        // Decode widget type from outputSpecsJSON
+        let outputSpec = try? JSONDecoder().decode(OutputSpec.self, from: experience.outputSpecsJSON)
+        var outputSpecMap: [String: Any] = ["style": outputSpec?.theme ?? "basic"]
+        if let widget = outputSpec?.widget {
+            outputSpecMap["widget"] = widget
         }
 
         let functions = Functions.functions()
@@ -92,7 +98,10 @@ final class FirebaseService {
             "emoji": experience.img,
             "prompt": decodeFlowPrompt(experience.flowJSON),
             "triggerConfig": triggerConfig,
-            "contextDependencies": contextDeps
+            "contextDependencies": contextDeps,
+            "needsWebSearch": needsWebSearch,
+            "outputLength": outputLength,
+            "outputSpec": outputSpecMap
         ]
 
         do {
@@ -286,9 +295,11 @@ final class FirebaseService {
                 continue
             }
 
-            // Parse emoji and message from structured JSON result (strip code fences if present)
-            let outputEmoji: String?
-            let outputMessage: String
+            // Skip if another concurrent fetch is already saving this experience
+            if savingExperienceIDs.contains(result.experienceId) { continue }
+            savingExperienceIDs.insert(result.experienceId)
+
+            // Strip code fences from JSON result if present
             var jsonString = result.result.trimmingCharacters(in: .whitespacesAndNewlines)
             if jsonString.hasPrefix("```") {
                 jsonString = jsonString
@@ -296,17 +307,58 @@ final class FirebaseService {
                     .replacingOccurrences(of: "\\n?```$", with: "", options: .regularExpression)
                     .trimmingCharacters(in: .whitespacesAndNewlines)
             }
-            if let data = jsonString.data(using: .utf8),
-               let parsed = try? JSONDecoder().decode(BasicOutput.self, from: data) {
-                outputEmoji = result.outputEmoji ?? parsed.emoji
-                outputMessage = parsed.message
-            } else {
-                outputEmoji = result.outputEmoji
-                outputMessage = result.result
-            }
-            let output = BasicOutput(style: "basic", emoji: outputEmoji, message: outputMessage)
 
-            if let outputData = try? JSONEncoder().encode(output) {
+            // Look up the experience's widget type so we preserve map/photo output correctly
+            let experienceDescriptor = FetchDescriptor<Experience>(
+                predicate: #Predicate { $0.experience_ID == experienceId }
+            )
+            let experienceWidget = (try? modelContext.fetch(experienceDescriptor).first)
+                .flatMap { exp in try? JSONDecoder().decode(OutputSpec.self, from: exp.outputSpecsJSON) }
+                .flatMap { $0.widget }
+
+            // Try to preserve the raw JSON for map/photo widgets
+            let outputData: Data?
+            if let jsonData = jsonString.data(using: .utf8) {
+                if experienceWidget == "map",
+                   let mapOut = try? JSONDecoder().decode(MapOutput.self, from: jsonData),
+                   !mapOut.placeName.isEmpty {
+                    var finalMapOut = await flowHistoryService.resolveAndCacheMapSnapshot(for: mapOut)
+                    // Cache Google Places photo if the server provided a URL
+                    if let placePhotoUrl = finalMapOut.placePhotoUrl, finalMapOut.placePhotoFilename == nil {
+                        if let filename = await flowHistoryService.downloadAndCacheImage(from: placePhotoUrl) {
+                            finalMapOut = finalMapOut.withPlacePhoto(filename)
+                        }
+                    }
+                    outputData = try? JSONEncoder().encode(finalMapOut)
+                } else if experienceWidget == "photo",
+                          let photoOut = try? JSONDecoder().decode(PhotoOutput.self, from: jsonData) {
+                    print("[Photo] Decoded PhotoOutput for '\(result.experienceTitle)' — imageUrl: \(photoOut.imageUrl ?? "nil"), cachedFilename: \(photoOut.imageCacheFilename ?? "nil")")
+                    var finalPhotoOut = photoOut
+                    if let imageUrl = photoOut.imageUrl, photoOut.imageCacheFilename == nil {
+                        print("[Photo] Downloading image from: \(imageUrl)")
+                        if let cachedFilename = await flowHistoryService.downloadAndCacheImage(from: imageUrl) {
+                            print("[Photo] Image cached as: \(cachedFilename)")
+                            finalPhotoOut = photoOut.withCacheFilename(cachedFilename)
+                        } else {
+                            print("[Photo] ⚠️ Image download failed for URL: \(imageUrl)")
+                        }
+                    } else if photoOut.imageUrl == nil {
+                        print("[Photo] ⚠️ Claude did not provide an imageUrl")
+                    }
+                    outputData = try? JSONEncoder().encode(finalPhotoOut)
+                } else if let parsed = try? JSONDecoder().decode(BasicOutput.self, from: jsonData) {
+                    let emoji = result.outputEmoji ?? parsed.emoji
+                    outputData = try? JSONEncoder().encode(BasicOutput(style: "basic", emoji: emoji, message: parsed.message))
+                } else {
+                    let output = BasicOutput(style: "basic", emoji: result.outputEmoji, message: result.result)
+                    outputData = try? JSONEncoder().encode(output)
+                }
+            } else {
+                let output = BasicOutput(style: "basic", emoji: result.outputEmoji, message: result.result)
+                outputData = try? JSONEncoder().encode(output)
+            }
+
+            if let outputData {
                 _ = flowHistoryService.createHistoryEntry(
                     experienceID: experienceId,
                     userID: userUUID,
@@ -316,6 +368,7 @@ final class FirebaseService {
                 )
                 newEntriesCreated += 1
             }
+            savingExperienceIDs.remove(result.experienceId)
         }
 
         if newEntriesCreated > 0 {

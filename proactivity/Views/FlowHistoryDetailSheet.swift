@@ -26,7 +26,7 @@ struct FlowHistoryDetailSheet: View {
     }
 
     private var detectedOutput: DetectedOutput {
-        if let mapOut = try? flowHistory.getOutputAsJSON(MapOutput.self), mapOut.latitude != 0 {
+        if let mapOut = try? flowHistory.getOutputAsJSON(MapOutput.self), !mapOut.placeName.isEmpty {
             return .map(mapOut)
         }
         if let photoOut = try? flowHistory.getOutputAsJSON(PhotoOutput.self), photoOut.style == "photo" {
@@ -64,7 +64,7 @@ struct FlowHistoryDetailSheet: View {
         return (richBody: richBody, shareBody: shareBody, sources: sources)
     }
 
-    /// Cached image for photo-type output, or the map snapshot for map-type output
+    /// Cached photo for photo-type output, or Google Places photo for map-type output
     private var photoImage: UIImage? {
         switch detectedOutput {
         case .photo(let o):
@@ -72,12 +72,20 @@ struct FlowHistoryDetailSheet: View {
                   let url = WidgetDataService.shared.imageURLInAppGroup(filename: filename) else { return nil }
             return UIImage(contentsOfFile: url.path)
         case .map(let o):
-            guard let filename = o.mapSnapshotFilename,
+            guard let filename = o.placePhotoFilename,
                   let url = WidgetDataService.shared.imageURLInAppGroup(filename: filename) else { return nil }
             return UIImage(contentsOfFile: url.path)
         default:
             return nil
         }
+    }
+
+    /// Apple Maps snapshot for map-type output (shown above the place photo)
+    private var mapSnapshotImage: UIImage? {
+        guard case .map(let o) = detectedOutput,
+              let filename = o.mapSnapshotFilename,
+              let url = WidgetDataService.shared.imageURLInAppGroup(filename: filename) else { return nil }
+        return UIImage(contentsOfFile: url.path)
     }
 
     private var mapPlaceName: String? {
@@ -173,20 +181,44 @@ struct FlowHistoryDetailSheet: View {
                         ScrollView {
                             VStack(alignment: .leading, spacing: 0) {
 
-                                // Image preview — shown for both photo and map outputs
-                                if let uiImage = photoImage {
-                                    ZStack(alignment: .bottomLeading) {
-                                        Image(uiImage: uiImage)
-                                            .resizable()
-                                            .scaledToFill()
-                                            .frame(height: 200)
-                                            .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                                // Map preview — snapshot (with pin) + optional place photo below
+                                if case .map(let mapOut) = detectedOutput {
+                                    VStack(spacing: 10) {
+                                        // Map snapshot / live map / placeholder
+                                        ZStack(alignment: .bottomLeading) {
+                                            if let uiImage = mapSnapshotImage {
+                                                Image(uiImage: uiImage)
+                                                    .resizable()
+                                                    .scaledToFill()
+                                                    .frame(height: 160)
+                                                    .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                                            } else if let lat = mapOut.latitude, let lon = mapOut.longitude {
+                                                let coord = CLLocationCoordinate2D(latitude: lat, longitude: lon)
+                                                Map(position: .constant(.region(MKCoordinateRegion(
+                                                    center: coord,
+                                                    latitudinalMeters: 600,
+                                                    longitudinalMeters: 600
+                                                )))) {
+                                                    Marker(mapOut.placeName, coordinate: coord).tint(.red)
+                                                }
+                                                .disabled(true)
+                                                .frame(height: 160)
+                                                .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                                            } else {
+                                                RoundedRectangle(cornerRadius: 14, style: .continuous)
+                                                    .fill(Color(hex: "2a2a2a"))
+                                                    .frame(height: 160)
+                                                    .overlay {
+                                                        Image(systemName: "map")
+                                                            .font(.system(size: 36, weight: .light))
+                                                            .foregroundStyle(Color(hex: "555555"))
+                                                    }
+                                            }
 
-                                        if let name = mapPlaceName {
                                             HStack(spacing: 5) {
                                                 Image(systemName: "map.fill")
                                                     .font(.system(size: 10, weight: .medium))
-                                                Text(name)
+                                                Text(mapOut.placeName)
                                                     .font(.custom("Lexend-Regular", size: 12).weight(.semibold))
                                             }
                                             .foregroundStyle(.white)
@@ -196,11 +228,33 @@ struct FlowHistoryDetailSheet: View {
                                             .padding(.horizontal, 12)
                                             .padding(.bottom, 10)
                                         }
+                                        .contentShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                                        .onTapGesture { openInMaps() }
+
+                                        // Place photo from Google Places (if available)
+                                        if let placePhoto = photoImage {
+                                            Image(uiImage: placePhoto)
+                                                .resizable()
+                                                .scaledToFill()
+                                                .frame(height: 200)
+                                                .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                                                .contentShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                                                .onTapGesture { openInMaps() }
+                                        }
                                     }
-                                    .contentShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
-                                    .onTapGesture { openInMaps() }
                                     .padding(.horizontal, 22)
                                     .padding(.top, 20)
+                                }
+
+                                // Photo preview
+                                if case .photo = detectedOutput, let uiImage = photoImage {
+                                    Image(uiImage: uiImage)
+                                        .resizable()
+                                        .scaledToFill()
+                                        .frame(height: 200)
+                                        .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                                        .padding(.horizontal, 22)
+                                        .padding(.top, 20)
                                 }
 
                                 AppMarkdownText(
@@ -349,10 +403,19 @@ struct FlowHistoryDetailSheet: View {
 
     private func openInMaps() {
         guard case .map(let o) = detectedOutput else { return }
-        let coord = CLLocationCoordinate2D(latitude: o.latitude, longitude: o.longitude)
-        let item = MKMapItem(location: CLLocation(latitude: o.latitude, longitude: o.longitude), address: nil)
-        item.name = o.placeName
-        item.openInMaps(launchOptions: [MKLaunchOptionsMapCenterKey: NSValue(mkCoordinate: coord)])
+        let query = o.placeName.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? ""
+        // Try Google Maps app first (with coordinates if available), fall back to browser
+        let googleMapsAppUrl: URL? = {
+            if let lat = o.latitude, let lon = o.longitude {
+                return URL(string: "comgooglemaps://?q=\(query)&center=\(lat),\(lon)")
+            }
+            return URL(string: "comgooglemaps://?q=\(query)")
+        }()
+        if let appUrl = googleMapsAppUrl, UIApplication.shared.canOpenURL(appUrl) {
+            UIApplication.shared.open(appUrl)
+        } else if let webUrl = URL(string: "https://www.google.com/maps/search/?api=1&query=\(query)") {
+            UIApplication.shared.open(webUrl)
+        }
     }
 
     private func copyOutput() {

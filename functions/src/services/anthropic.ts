@@ -15,7 +15,7 @@ const ANTHROPIC_API_URL = "https://api.anthropic.com/v1/messages";
 const DEFAULT_MODEL = "claude-sonnet-4-5-20250929";
 const DEFAULT_MAX_TOKENS = 1024;
 
-// Tool definition — forces structured JSON output with no code fences or preamble
+// Base tool — card/text widgets
 const OUTPUT_TOOL = {
   name: "format_response",
   description: "Always use this tool to format your response.",
@@ -28,18 +28,92 @@ const OUTPUT_TOOL = {
       },
       message: {
         type: "string",
-        description:
-          "Your response text. May use **bold** and *italic* markdown.",
+        description: "Your response text. May use **bold** and *italic* markdown.",
       },
     },
     required: ["emoji", "message"],
   },
 };
 
+// Map tool — place name only; iOS resolves real coordinates via MKLocalSearch
+const MAP_OUTPUT_TOOL = {
+  name: "format_response",
+  description: "Always use this tool to format your response.",
+  input_schema: {
+    type: "object",
+    properties: {
+      emoji: {
+        type: "string",
+        description: "A single emoji that best represents the response",
+      },
+      message: {
+        type: "string",
+        description: "Description of the place. May use **bold** and *italic* markdown.",
+      },
+      tagline: {
+        type: "string",
+        description: "A short 5-10 word motivational phrase encouraging the user to visit. Plain text only — no markdown, no asterisks.",
+      },
+      placeName: {
+        type: "string",
+        description: "The full, searchable name of the specific place or landmark — e.g. 'Grounds For Sculpture, Hamilton, NJ'. Be specific enough that it can be found via a map search.",
+      },
+    },
+    required: ["emoji", "message", "tagline", "placeName"],
+  },
+};
+
+// Photo tool — imageQuery is searched via Google Custom Search server-side
+const PHOTO_OUTPUT_TOOL = {
+  name: "format_response",
+  description: "Always use this tool to format your response.",
+  input_schema: {
+    type: "object",
+    properties: {
+      emoji: {
+        type: "string",
+        description: "A single emoji that best represents the response",
+      },
+      message: {
+        type: "string",
+        description: "Your response text. May use **bold** and *italic* markdown.",
+      },
+      imageQuery: {
+        type: "string",
+        description: "A short, specific search query (3-6 words) to find a relevant image — e.g. 'Grounds for Sculpture Hamilton NJ' or 'street art Melbourne laneway'. Be specific enough to return a meaningful photo.",
+      },
+    },
+    required: ["emoji", "message", "imageQuery"],
+  },
+};
+
+// Anthropic web search tool (server-side — Anthropic runs the searches)
+const WEB_SEARCH_TOOL = {
+  type: "web_search_20250305",
+  name: "web_search",
+};
+
+function getOutputTool(widgetType?: string) {
+  if (widgetType === "map") return MAP_OUTPUT_TOOL;
+  if (widgetType === "photo") return PHOTO_OUTPUT_TOOL;
+  return OUTPUT_TOOL;
+}
+
+function getLengthInstruction(outputLength?: string): string {
+  switch (outputLength) {
+    case "short":  return "Keep your message field to 1-2 sentences maximum.";
+    case "medium": return "Keep your message field to one short paragraph (3-5 sentences) maximum.";
+    case "long":   return "Your message field can be up to 3 paragraphs.";
+    default:       return "Keep your message field to one short paragraph (3-5 sentences) maximum.";
+  }
+}
+
 export class AnthropicService {
   /**
    * Create a chat completion using Anthropic's API.
    * Uses tool use to guarantee structured JSON output.
+   * When needsWebSearch is true, includes the web_search tool and runs
+   * a tool-use loop so Claude can search before calling format_response.
    */
   async createChatCompletion(
     prompt: string,
@@ -47,62 +121,114 @@ export class AnthropicService {
       model?: string;
       maxTokens?: number;
       systemPrompt?: string;
+      widgetType?: string;
+      needsWebSearch?: boolean;
+      outputLength?: string;
     }
   ): Promise<string> {
     const apiKey = anthropicApiKey.value();
-
     if (!apiKey) {
       throw new Error("ANTHROPIC_API_KEY is not configured");
     }
 
-    const requestBody: Record<string, unknown> = {
-      model: options?.model ?? DEFAULT_MODEL,
-      max_tokens: options?.maxTokens ?? DEFAULT_MAX_TOKENS,
-      messages: [{ role: "user", content: prompt }],
-      tools: [OUTPUT_TOOL],
-      tool_choice: { type: "tool", name: "format_response" },
+    const outputTool = getOutputTool(options?.widgetType);
+    const tools = options?.needsWebSearch
+      ? [WEB_SEARCH_TOOL, outputTool]
+      : [outputTool];
+
+    const headers: Record<string, string> = {
+      "Content-Type": "application/json",
+      "x-api-key": apiKey,
+      "anthropic-version": "2023-06-01",
     };
-
-    if (options?.systemPrompt) {
-      requestBody.system = options.systemPrompt;
+    if (options?.needsWebSearch) {
+      headers["anthropic-beta"] = "web-search-2025-03-05";
     }
 
-    const response = await fetch(ANTHROPIC_API_URL, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        "x-api-key": apiKey,
-        "anthropic-version": "2023-06-01",
-      },
-      body: JSON.stringify(requestBody),
-    });
+    const messages: Array<{ role: string; content: unknown }> = [
+      { role: "user", content: prompt },
+    ];
 
-    if (!response.ok) {
-      const errorText = await response.text();
-      throw new Error(
-        `Anthropic API error: ${response.status} - ${errorText}`
+    // Tool-use loop: Claude may call web_search one or more times before
+    // calling format_response. We keep going until we get format_response.
+    const MAX_ITERATIONS = 5;
+    for (let i = 0; i < MAX_ITERATIONS; i++) {
+      const requestBody: Record<string, unknown> = {
+        model: options?.model ?? DEFAULT_MODEL,
+        max_tokens: options?.maxTokens ?? DEFAULT_MAX_TOKENS,
+        messages,
+        tools,
+        // When web search is enabled, let Claude decide which tool to call.
+        // Otherwise force format_response directly.
+        tool_choice: options?.needsWebSearch
+          ? { type: "auto" }
+          : { type: "tool", name: "format_response" },
+      };
+      const lengthInstruction = getLengthInstruction(options?.outputLength);
+      const systemPrompt = options?.systemPrompt
+        ? `${options.systemPrompt}\n\n${lengthInstruction}`
+        : lengthInstruction;
+      requestBody.system = systemPrompt;
+
+      const response = await fetch(ANTHROPIC_API_URL, {
+        method: "POST",
+        headers,
+        body: JSON.stringify(requestBody),
+      });
+
+      if (!response.ok) {
+        const errorText = await response.text();
+        throw new Error(`Anthropic API error: ${response.status} - ${errorText}`);
+      }
+
+      const data = (await response.json()) as AnthropicResponse;
+
+      // Check if Claude called format_response — we're done
+      const formatCall = data.content.find(
+        (block) => block.type === "tool_use" && block.name === "format_response"
       );
+      if (formatCall?.input) {
+        return JSON.stringify(formatCall.input);
+      }
+
+      // Check if Claude called web_search — feed results back and continue
+      const searchCall = data.content.find(
+        (block) => block.type === "tool_use" && block.name === "web_search"
+      );
+      if (searchCall) {
+        // Anthropic's server-side web_search returns results in tool_result blocks
+        // within the same response. Pass them back as the assistant turn + tool results.
+        messages.push({ role: "assistant", content: data.content });
+
+        // Build tool_result blocks for every tool_use in this turn
+        const toolResults = data.content
+          .filter((block) => block.type === "tool_use")
+          .map((block) => ({
+            type: "tool_result",
+            tool_use_id: block.id,
+            // Results are already embedded by Anthropic — pass empty string
+            // so the model can continue. The actual search content was returned
+            // in the tool_result content blocks within data.content.
+            content: block.output ?? "",
+          }));
+        messages.push({ role: "user", content: toolResults });
+        continue;
+      }
+
+      // Fallback: text response (shouldn't happen with tool_choice)
+      const textBlock = data.content.find((block) => block.type === "text");
+      if (textBlock?.text) {
+        return textBlock.text;
+      }
+
+      break;
     }
 
-    const data = (await response.json()) as AnthropicResponse;
-
-    // Extract tool_use input and return as JSON string
-    const toolUse = data.content.find((block) => block.type === "tool_use");
-    if (toolUse?.input) {
-      return JSON.stringify(toolUse.input);
-    }
-
-    // Fallback to text block
-    const textContent = data.content.find((block) => block.type === "text");
-    if (textContent?.text) {
-      return textContent.text;
-    }
-
-    throw new Error("No usable content in Anthropic response");
+    throw new Error("No format_response received after tool-use loop");
   }
 
   /**
-   * Create a completion with context about the trigger
+   * Create a completion with resolved trigger context.
    */
   async createTriggeredCompletion(
     basePrompt: string,
@@ -111,14 +237,17 @@ export class AnthropicService {
       currentTime: Date;
       additionalContext?: Record<string, unknown>;
       resolvedContext?: ResolvedContext;
+      widgetType?: string;
+      needsWebSearch?: boolean;
+      outputLength?: string;
     }
   ): Promise<string> {
-    const contextualPrompt = this.buildContextualPrompt(
-      basePrompt,
-      triggerContext
-    );
-
-    return this.createChatCompletion(contextualPrompt);
+    const contextualPrompt = this.buildContextualPrompt(basePrompt, triggerContext);
+    return this.createChatCompletion(contextualPrompt, {
+      widgetType: triggerContext.widgetType,
+      needsWebSearch: triggerContext.needsWebSearch,
+      outputLength: triggerContext.outputLength,
+    });
   }
 
   private buildContextualPrompt(
@@ -132,7 +261,6 @@ export class AnthropicService {
   ): string {
     let prompt = "";
 
-    // Time context (use resolved time if available, otherwise fallback)
     if (context.resolvedContext?.time) {
       prompt += `Current time: ${context.resolvedContext.time.localTime}\n`;
       prompt += `Day of week: ${context.resolvedContext.time.dayOfWeek}\n`;
@@ -149,28 +277,20 @@ export class AnthropicService {
       prompt += `Current time: ${timeStr}\n`;
     }
 
-    // Location context
     if (context.resolvedContext?.location) {
       const loc = context.resolvedContext.location;
       prompt += `User location: ${loc.latitude.toFixed(4)}, ${loc.longitude.toFixed(4)}`;
-      if (loc.stale) {
-        prompt += " (approximate - not recently updated)";
-      }
+      if (loc.stale) prompt += " (approximate - not recently updated)";
       prompt += "\n";
     }
 
-    // Weather context
     if (context.resolvedContext?.weather) {
       const w = context.resolvedContext.weather;
-      prompt += `Current weather: ${w.description}, `;
-      prompt += `${w.temperature}°C, `;
-      prompt += `humidity ${w.humidity}%, `;
-      prompt += `wind ${w.windSpeed} km/h`;
+      prompt += `Current weather: ${w.description}, ${w.temperature}°C, humidity ${w.humidity}%, wind ${w.windSpeed} km/h`;
       if (!w.isDay) prompt += " (nighttime)";
       prompt += "\n";
     }
 
-    // Legacy additionalContext (timezone, etc.)
     if (context.additionalContext) {
       for (const [key, value] of Object.entries(context.additionalContext)) {
         prompt += `${key}: ${JSON.stringify(value)}\n`;
@@ -178,7 +298,6 @@ export class AnthropicService {
     }
 
     prompt += "\n" + basePrompt;
-
     return prompt;
   }
 }

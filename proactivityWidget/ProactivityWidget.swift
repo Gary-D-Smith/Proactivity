@@ -78,7 +78,7 @@ struct FlowHistoryWidgetEntryView: View {
                 switch flowHistory.widgetType ?? "text" {
                 case "map":
                     MapPinWidgetView(flowHistory: flowHistory, family: family)
-                case "photo":
+                case "photo" where flowHistory.imageCacheFilename != nil:
                     PhotoWidgetView(flowHistory: flowHistory, family: family)
                 default:
                     FlowHistoryWidgetView(flowHistory: flowHistory, family: family)

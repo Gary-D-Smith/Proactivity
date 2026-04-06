@@ -7,6 +7,7 @@
 
 import SwiftUI
 import SwiftData
+import UIKit
 
 // MARK: - Output Style Definitions
 
@@ -48,11 +49,13 @@ struct MapOutput: Codable {
     let style: String
     let emoji: String?
     let message: String
-    let tagline: String?             // short 5–10 word motivational phrase for widget display
-    let latitude: Double
-    let longitude: Double
+    let tagline: String?
     let placeName: String
-    let mapSnapshotFilename: String?  // cached static map image in App Group
+    let latitude: Double?             // resolved via MKLocalSearch after save
+    let longitude: Double?
+    let mapSnapshotFilename: String?  // cached Apple Maps snapshot in App Group
+    let placePhotoUrl: String?        // Google Places photo URL (from server)
+    let placePhotoFilename: String?   // cached Google Places photo in App Group
     let sources: [BasicOutput.Source]?
 
     init(from decoder: Decoder) throws {
@@ -61,31 +64,51 @@ struct MapOutput: Codable {
         emoji               = try? c.decode(String.self, forKey: .emoji)
         message             = try c.decode(String.self, forKey: .message)
         tagline             = try? c.decode(String.self, forKey: .tagline)
-        latitude            = try c.decode(Double.self, forKey: .latitude)
-        longitude           = try c.decode(Double.self, forKey: .longitude)
         placeName           = try c.decode(String.self, forKey: .placeName)
+        latitude            = try? c.decode(Double.self, forKey: .latitude)
+        longitude           = try? c.decode(Double.self, forKey: .longitude)
         mapSnapshotFilename = try? c.decode(String.self, forKey: .mapSnapshotFilename)
+        placePhotoUrl       = try? c.decode(String.self, forKey: .placePhotoUrl)
+        placePhotoFilename  = try? c.decode(String.self, forKey: .placePhotoFilename)
         sources             = try? c.decode([BasicOutput.Source].self, forKey: .sources)
     }
 
     init(style: String = "map", emoji: String? = nil, message: String, tagline: String? = nil,
-         latitude: Double, longitude: Double, placeName: String,
-         mapSnapshotFilename: String? = nil, sources: [BasicOutput.Source]? = nil) {
+         placeName: String, latitude: Double? = nil, longitude: Double? = nil,
+         mapSnapshotFilename: String? = nil, placePhotoUrl: String? = nil,
+         placePhotoFilename: String? = nil, sources: [BasicOutput.Source]? = nil) {
         self.style               = style
         self.emoji               = emoji
         self.message             = message
         self.tagline             = tagline
+        self.placeName           = placeName
         self.latitude            = latitude
         self.longitude           = longitude
-        self.placeName           = placeName
         self.mapSnapshotFilename = mapSnapshotFilename
+        self.placePhotoUrl       = placePhotoUrl
+        self.placePhotoFilename  = placePhotoFilename
         self.sources             = sources
+    }
+
+    func withCoordinates(latitude: Double, longitude: Double) -> MapOutput {
+        MapOutput(style: style, emoji: emoji, message: message, tagline: tagline,
+                  placeName: placeName, latitude: latitude, longitude: longitude,
+                  mapSnapshotFilename: mapSnapshotFilename, placePhotoUrl: placePhotoUrl,
+                  placePhotoFilename: placePhotoFilename, sources: sources)
     }
 
     func withSnapshot(_ filename: String) -> MapOutput {
         MapOutput(style: style, emoji: emoji, message: message, tagline: tagline,
-                  latitude: latitude, longitude: longitude, placeName: placeName,
-                  mapSnapshotFilename: filename, sources: sources)
+                  placeName: placeName, latitude: latitude, longitude: longitude,
+                  mapSnapshotFilename: filename, placePhotoUrl: placePhotoUrl,
+                  placePhotoFilename: placePhotoFilename, sources: sources)
+    }
+
+    func withPlacePhoto(_ filename: String) -> MapOutput {
+        MapOutput(style: style, emoji: emoji, message: message, tagline: tagline,
+                  placeName: placeName, latitude: latitude, longitude: longitude,
+                  mapSnapshotFilename: mapSnapshotFilename, placePhotoUrl: placePhotoUrl,
+                  placePhotoFilename: filename, sources: sources)
     }
 }
 
@@ -93,6 +116,7 @@ struct PhotoOutput: Codable {
     let style: String
     let emoji: String?
     let message: String
+    let imageQuery: String?
     let imageUrl: String?
     let imageCacheFilename: String?
     let sources: [BasicOutput.Source]?
@@ -102,16 +126,18 @@ struct PhotoOutput: Codable {
         style             = (try? c.decode(String.self, forKey: .style)) ?? "photo"
         emoji             = try? c.decode(String.self, forKey: .emoji)
         message           = try c.decode(String.self, forKey: .message)
+        imageQuery        = try? c.decode(String.self, forKey: .imageQuery)
         imageUrl          = try? c.decode(String.self, forKey: .imageUrl)
         imageCacheFilename = try? c.decode(String.self, forKey: .imageCacheFilename)
         sources           = try? c.decode([BasicOutput.Source].self, forKey: .sources)
     }
 
     init(style: String = "photo", emoji: String? = nil, message: String,
-         imageUrl: String? = nil, imageCacheFilename: String? = nil, sources: [BasicOutput.Source]? = nil) {
+         imageQuery: String? = nil, imageUrl: String? = nil, imageCacheFilename: String? = nil, sources: [BasicOutput.Source]? = nil) {
         self.style              = style
         self.emoji              = emoji
         self.message            = message
+        self.imageQuery         = imageQuery
         self.imageUrl           = imageUrl
         self.imageCacheFilename = imageCacheFilename
         self.sources            = sources
@@ -120,7 +146,7 @@ struct PhotoOutput: Codable {
     /// Returns a copy with imageCacheFilename set
     func withCacheFilename(_ filename: String) -> PhotoOutput {
         PhotoOutput(style: style, emoji: emoji, message: message,
-                    imageUrl: imageUrl, imageCacheFilename: filename, sources: sources)
+                    imageQuery: imageQuery, imageUrl: imageUrl, imageCacheFilename: filename, sources: sources)
     }
 }
 
@@ -136,7 +162,7 @@ struct FlowHistoryCard: View {
             return "No output available"
         }
         var message: String
-        if let mapOutput = try? flowHistory.getOutputAsJSON(MapOutput.self), mapOutput.latitude != 0 {
+        if let mapOutput = try? flowHistory.getOutputAsJSON(MapOutput.self), !mapOutput.placeName.isEmpty {
             message = mapOutput.message
         } else if let photoOutput = try? flowHistory.getOutputAsJSON(PhotoOutput.self), photoOutput.style == "photo" {
             message = photoOutput.message
@@ -173,6 +199,23 @@ struct FlowHistoryCard: View {
         s = s.replacingOccurrences(of: #"<[^>]+>"#, with: "", options: .regularExpression)
         s = s.replacingOccurrences(of: #"\[\[\d+\]\]"#, with: "", options: .regularExpression)
         return s.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    private var previewImage: UIImage? {
+        if let mapOut = try? flowHistory.getOutputAsJSON(MapOutput.self), !mapOut.placeName.isEmpty {
+            // Card always shows the Apple Maps snapshot
+            if let filename = mapOut.mapSnapshotFilename,
+               let url = WidgetDataService.shared.imageURLInAppGroup(filename: filename) {
+                return UIImage(contentsOfFile: url.path)
+            }
+        }
+        if let photoOut = try? flowHistory.getOutputAsJSON(PhotoOutput.self),
+           photoOut.style == "photo",
+           let filename = photoOut.imageCacheFilename,
+           let url = WidgetDataService.shared.imageURLInAppGroup(filename: filename) {
+            return UIImage(contentsOfFile: url.path)
+        }
+        return nil
     }
 
     private var tabLabel: String {
@@ -212,6 +255,20 @@ struct FlowHistoryCard: View {
                     .padding(.trailing, 36)
                     .padding(.top, 12)
                     .padding(.bottom, 8)
+
+                // Image preview for photo/map outputs
+                if let img = previewImage {
+                    Image(uiImage: img)
+                        .resizable()
+                        .scaledToFill()
+                        .frame(maxWidth: .infinity)
+                        .frame(height: 120)
+                        .clipped()
+                        .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                        .padding(.leading, 20)
+                        .padding(.trailing, 36)
+                        .padding(.bottom, 10)
+                }
 
                 // Output text — truncated to 3 lines
                 Text(outputMessage)

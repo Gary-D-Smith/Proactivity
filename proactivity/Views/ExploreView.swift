@@ -298,7 +298,7 @@ private struct ExploreCard: View {
                             firebaseService: localFirebase,
                             pushService: localPush
                         )
-                        _ = try? await localFirebase?.fetchLatestResults()
+                        // Push notification will trigger fetchLatestResults — no need to call it here too
                     } else {
                         await localUser.toggleExperienceWithSync(
                             exp.experience_ID,

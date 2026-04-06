@@ -46,20 +46,15 @@ struct MapPinWidgetView: View {
                             .scaledToFill()
                             .frame(width: geo.size.width - hPad * 2, height: mapH)
                             .clipShape(RoundedRectangle(cornerRadius: 12 * s, style: .continuous))
-                    } else if let lat = flowHistory.mapLatitude, let lon = flowHistory.mapLongitude {
-                        let coord = CLLocationCoordinate2D(latitude: lat, longitude: lon)
-                        Map(position: .constant(
-                            .camera(MapCamera(centerCoordinate: coord, distance: 600, heading: 0, pitch: 0))
-                        )) {
-                            Marker("", coordinate: coord).tint(.red)
-                        }
-                        .disabled(true)
-                        .frame(width: geo.size.width - hPad * 2, height: mapH)
-                        .clipShape(RoundedRectangle(cornerRadius: 12 * s, style: .continuous))
                     } else {
-                        RoundedRectangle(cornerRadius: 12 * s, style: .continuous)
-                            .fill(Color(white: 0.88))
-                            .frame(width: geo.size.width - hPad * 2, height: mapH)
+                        ZStack {
+                            RoundedRectangle(cornerRadius: 12 * s, style: .continuous)
+                                .fill(Color(white: 0.88))
+                            Image(systemName: "map")
+                                .font(.system(size: 28 * s, weight: .light))
+                                .foregroundStyle(Color(white: 0.55))
+                        }
+                        .frame(width: geo.size.width - hPad * 2, height: mapH)
                     }
 
                     // Place name chip — anchored to bottom-left of map

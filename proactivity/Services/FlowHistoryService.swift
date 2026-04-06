@@ -8,6 +8,8 @@
 import Foundation
 import SwiftData
 import WidgetKit
+import MapKit
+import FirebaseStorage
 
 @Observable
 class FlowHistoryService {
@@ -131,8 +133,8 @@ class FlowHistoryService {
 
     /// Detects the output type in `history.outputData` and extracts widget-relevant fields.
     private func extractWidgetFields(from history: FlowHistory) -> WidgetFields {
-        // Try MapOutput first
-        if let mapOut = try? history.getOutputAsJSON(MapOutput.self), mapOut.latitude != 0 {
+        // Try MapOutput first (detected by presence of placeName field)
+        if let mapOut = try? history.getOutputAsJSON(MapOutput.self), !mapOut.placeName.isEmpty {
             return WidgetFields(
                 message: mapOut.tagline ?? mapOut.message,
                 outputEmoji: mapOut.emoji,
@@ -140,13 +142,17 @@ class FlowHistoryService {
                 mapLatitude: mapOut.latitude,
                 mapLongitude: mapOut.longitude,
                 mapPlaceName: mapOut.placeName,
+                // Widget/card always shows the Apple Maps snapshot
                 imageCacheFilename: mapOut.mapSnapshotFilename
             )
         }
         // Try PhotoOutput
         if let photoOut = try? history.getOutputAsJSON(PhotoOutput.self), photoOut.style == "photo" {
+            let cleanMessage = photoOut.message
+                .replacingOccurrences(of: #"<[^>]+>"#, with: "", options: .regularExpression)
+                .trimmingCharacters(in: .whitespacesAndNewlines)
             return WidgetFields(
-                message: photoOut.message,
+                message: cleanMessage,
                 outputEmoji: photoOut.emoji,
                 widgetType: "photo",
                 imageCacheFilename: photoOut.imageCacheFilename
@@ -175,16 +181,111 @@ class FlowHistoryService {
 
     // MARK: - Image Download & Caching
 
-    /// Downloads an image from `urlString` and saves it to the App Group container.
+    /// Resolves a place name to coordinates via MKLocalSearch.
+    func resolveCoordinates(for placeName: String) async -> (Double, Double)? {
+        let request = MKLocalSearch.Request()
+        request.naturalLanguageQuery = placeName
+        guard let response = try? await MKLocalSearch(request: request).start(),
+              let item = response.mapItems.first else { return nil }
+        let coord = item.location.coordinate
+        return (coord.latitude, coord.longitude)
+    }
+
+    /// Resolves place name → coordinates, generates an Apple Maps snapshot, saves it to the App Group.
+    func resolveAndCacheMapSnapshot(for mapOut: MapOutput) async -> MapOutput {
+        let coords: (Double, Double)?
+        if let lat = mapOut.latitude, let lon = mapOut.longitude, lat != 0 {
+            coords = (lat, lon)
+        } else {
+            coords = await resolveCoordinates(for: mapOut.placeName)
+        }
+        guard let (lat, lon) = coords else { return mapOut }
+        let withCoords = mapOut.withCoordinates(latitude: lat, longitude: lon)
+        guard let filename = await generateAndCacheMapSnapshot(latitude: lat, longitude: lon) else {
+            return withCoords
+        }
+        return withCoords.withSnapshot(filename)
+    }
+
+    /// Renders an Apple Maps snapshot with a pin and saves it to the App Group.
+    func generateAndCacheMapSnapshot(latitude: Double, longitude: Double) async -> String? {
+        let coord = CLLocationCoordinate2D(latitude: latitude, longitude: longitude)
+
+        let options = MKMapSnapshotter.Options()
+        options.region = MKCoordinateRegion(center: coord, latitudinalMeters: 500, longitudinalMeters: 500)
+        options.size = CGSize(width: 600, height: 300)
+        options.scale = 2
+        options.showsBuildings = true
+        options.pointOfInterestFilter = .includingAll
+
+        return await withCheckedContinuation { continuation in
+            MKMapSnapshotter(options: options).start { snapshot, _ in
+                guard let snapshot else { continuation.resume(returning: nil); return }
+
+                let renderer = UIGraphicsImageRenderer(size: snapshot.image.size)
+                let image = renderer.image { _ in
+                    snapshot.image.draw(at: .zero)
+                    let pin = UIImage(systemName: "mappin.circle.fill")?
+                        .withTintColor(.systemRed, renderingMode: .alwaysOriginal)
+                        .withConfiguration(UIImage.SymbolConfiguration(pointSize: 32, weight: .bold))
+                    let pt = snapshot.point(for: coord)
+                    let pinSize: CGFloat = 36
+                    pin?.draw(in: CGRect(x: pt.x - pinSize / 2, y: pt.y - pinSize, width: pinSize, height: pinSize))
+                }
+
+                guard let data = image.jpegData(compressionQuality: 0.85) else {
+                    continuation.resume(returning: nil); return
+                }
+                let filename = "\(UUID().uuidString).jpg"
+                let saved = WidgetDataService.shared.saveImageToAppGroup(data: data, filename: filename)
+                continuation.resume(returning: saved ? filename : nil)
+            }
+        }
+    }
+
+    /// Downloads an image from a Firebase Storage path or plain URL and saves it to the App Group.
     /// Returns the cached filename on success, or nil on failure.
-    func downloadAndCacheImage(from urlString: String) async -> String? {
-        guard let url = URL(string: urlString) else { return nil }
-        guard let (data, response) = try? await URLSession.shared.data(from: url),
-              let http = response as? HTTPURLResponse,
-              (200...299).contains(http.statusCode),
-              data.count > 1024 else { return nil }  // Ignore tiny/invalid responses
+    func downloadAndCacheImage(from source: String) async -> String? {
+        let data: Data?
+        if source.hasPrefix("experience-images/") || (!source.hasPrefix("http") && source.contains("/")) {
+            // Firebase Storage path — download via SDK (handles auth automatically)
+            data = await downloadFromStorage(path: source)
+        } else {
+            // Plain URL
+            data = await downloadFromURL(source)
+        }
+        guard let data, data.count > 1024 else { return nil }
         let filename = "\(UUID().uuidString).jpg"
         return WidgetDataService.shared.saveImageToAppGroup(data: data, filename: filename) ? filename : nil
+    }
+
+    private func downloadFromStorage(path: String) async -> Data? {
+        let storageRef = Storage.storage().reference().child(path)
+        do {
+            let data = try await storageRef.data(maxSize: 10 * 1024 * 1024) // 10MB max
+            print("[Photo] Downloaded from Storage: \(path) (\(data.count) bytes)")
+            return data
+        } catch {
+            print("[Photo] ⚠️ Storage download error for \(path): \(error)")
+            return nil
+        }
+    }
+
+    private func downloadFromURL(_ urlString: String) async -> Data? {
+        guard let url = URL(string: urlString) else { return nil }
+        var request = URLRequest(url: url)
+        request.setValue("Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1", forHTTPHeaderField: "User-Agent")
+        request.setValue("image/webp,image/png,image/jpeg,*/*;q=0.8", forHTTPHeaderField: "Accept")
+        guard let (data, response) = try? await URLSession.shared.data(for: request) else {
+            print("[Photo] ⚠️ URLSession error for: \(urlString)")
+            return nil
+        }
+        let http = response as? HTTPURLResponse
+        guard let http, (200...299).contains(http.statusCode) else {
+            print("[Photo] ⚠️ HTTP \(response as? HTTPURLResponse == nil ? -1 : (response as! HTTPURLResponse).statusCode) for: \(urlString)")
+            return nil
+        }
+        return data
     }
     
     /// Decode a BasicOutput from a string, stripping code fences if present.

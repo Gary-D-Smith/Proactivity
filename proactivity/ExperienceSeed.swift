@@ -77,7 +77,7 @@ func seedDefaultExperiences(context: ModelContext) {
             title: "Nearby Monument",
             descrip: "The nearest public monument or landmark worth visiting right now.",
             img: "🗿",
-            prompt: "Based on the user's current location coordinates, identify the single nearest public monument, statue, or cultural landmark they should visit. Return the exact latitude, longitude, and placeName fields for the location. Also return a tagline field: a short 5–10 word plain-text phrase (no markdown, no asterisks) that motivates the user to visit — e.g. 'Step into living history today'. In the message, describe what makes it significant, a brief history, and the best time to visit. Be specific and local — no generic suggestions.",
+            prompt: "Based on the user's current location coordinates, identify a single, randomly selected public monument, statue, or cultural landmark they should visit. Include the exact location, what makes it significant, a brief history, and the best time to visit. Be specific and local — no generic suggestions.",
             theme: "vibrant", widget: "map",
             intervalMinutes: 240,
             contextDependencies: ["location", "time"],
@@ -151,7 +151,7 @@ func seedDefaultExperiences(context: ModelContext) {
             title: "Nearest Muse",
             descrip: "The closest museum, gallery, or creative space worth visiting near you.",
             img: "🖼️",
-            prompt: "Find the nearest museum, art gallery, creative space, or cultural venue to the user's location. Return the exact latitude, longitude, and placeName fields. Also return a tagline field: a short 5–10 word plain-text phrase (no markdown, no asterisks) that motivates the user to visit — e.g. 'Fuel your creativity steps away'. In the message, describe the current exhibition or highlights, opening hours, what makes it worth the visit for creative inspiration, and any upcoming events. Use web search to ensure the information is current.",
+            prompt: "Find the nearest museum, art gallery, creative space, or cultural venue to the user's location. Describe the current exhibition or highlights, opening hours, what makes it worth the visit for creative inspiration, and any upcoming events. Use web search to ensure the information is current.",
             theme: "vibrant", widget: "map",
             intervalMinutes: 720,
             contextDependencies: ["location"],
@@ -177,7 +177,7 @@ func seedDefaultExperiences(context: ModelContext) {
             title: "Coffee Shop Hop",
             descrip: "The best nearby coffee shop for focused work, with reviews to back it up.",
             img: "☕",
-            prompt: "Find the best-reviewed independent coffee shop near the user's location that would be great for focused work or studying. Return the exact latitude, longitude, and placeName fields. Also return a tagline field: a short 5–10 word plain-text phrase (no markdown, no asterisks) that motivates the user to go — e.g. 'Your best work happens here'. In the message, include its standout features (wifi quality, seating, noise level, specialty drinks), peak quiet hours if known, and why it's worth the visit. Prioritise places with a reputation for being work-friendly.",
+            prompt: "Find the best-reviewed independent coffee shop near the user's location that would be great for focused work or studying. Include its standout features (wifi quality, seating, noise level, specialty drinks), peak quiet hours if known, and why it's worth the visit. Prioritise places with a reputation for being work-friendly.",
             theme: "light", widget: "map",
             intervalMinutes: 360,
             contextDependencies: ["location"],
@@ -265,7 +265,7 @@ func seedDefaultExperiences(context: ModelContext) {
             title: "Today's Quest",
             descrip: "A specific mini-adventure you can do today based on where you are.",
             img: "🧭",
-            prompt: "Based on the user's location and the current time, generate a specific, actionable mini-adventure quest they can complete today. It should involve a real destination — food, a landmark, a hidden gem, an activity, or an event. Return the exact latitude, longitude, and placeName for the destination. Also return a tagline field: a short 5–10 word plain-text phrase (no markdown, no asterisks) that fires up the user to go — e.g. 'Adventure is one block away'. In the message, describe what the quest involves, why it's worth doing, estimated time commitment, and what to look for when you get there.",
+            prompt: "Based on the user's location and the current time, generate a specific, actionable mini-adventure quest they can complete today. It should involve a real destination — food, a landmark, a hidden gem, an activity, or an event. Describe what the quest involves, why it's worth doing, estimated time commitment, and what to look for when you get there.",
             theme: "vibrant", widget: "map",
             intervalMinutes: 360,
             contextDependencies: ["location", "time"],
@@ -342,7 +342,7 @@ func seedDefaultExperiences(context: ModelContext) {
             context.insert(newExp)
         }
 
-        // Update existing proactive experiences (refresh prompts)
+        // Update existing proactive experiences (refresh prompts + output specs)
         for existingExp in existingExperiences {
             if let exp = proactiveExperiences.first(where: { $0.title == existingExp.title }) {
                 existingExp.flowJSON = Data.from(FlowSpec(
@@ -351,6 +351,7 @@ func seedDefaultExperiences(context: ModelContext) {
                     needsWebSearch: exp.needsWebSearch ? true : nil,
                     outputLength: exp.outputLength
                 ))
+                existingExp.outputSpecsJSON = Data.from(OutputSpec(theme: exp.theme, widget: exp.widget))
                 existingExp.updatedAt = .now
             }
         }

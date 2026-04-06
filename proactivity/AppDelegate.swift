@@ -12,6 +12,7 @@ import SwiftData
 // MARK: - Firebase imports
 import FirebaseCore
 import FirebaseMessaging
+import FirebaseAuth
 
 class AppDelegate: NSObject, UIApplicationDelegate {
     // Services - will be set from proactivityApp
@@ -52,6 +53,16 @@ class AppDelegate: NSObject, UIApplicationDelegate {
     ) -> Bool {
         // Initialize Firebase
         FirebaseApp.configure()
+
+        // Sign in anonymously so FirebaseStorage auth works (silent — no UI shown)
+        if let current = Auth.auth().currentUser {
+            print("[Auth] Already signed in anonymously: \(current.uid)")
+        } else {
+            Auth.auth().signInAnonymously { result, error in
+                if let error { print("[Auth] Anonymous sign-in failed: \(error)") }
+                else { print("[Auth] Signed in anonymously: \(result?.user.uid ?? "nil")") }
+            }
+        }
 
         // Set FCM messaging delegate
         Messaging.messaging().delegate = self
