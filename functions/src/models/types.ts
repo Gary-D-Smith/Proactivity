@@ -101,6 +101,12 @@ export interface FirestoreUser {
 // Processing state for experience execution
 export type ProcessingState = "idle" | "processing" | "completed" | "failed";
 
+// A single historical suggestion entry (used to prevent repetition)
+export interface SuggestionEntry {
+  value: string;                           // placeName | imageQuery | truncated message
+  generatedAt: FirebaseFirestore.Timestamp;
+}
+
 // Result stored per user per experience
 export interface FirestoreUserResult {
   experienceId: string;
@@ -115,6 +121,8 @@ export interface FirestoreUserResult {
   processingState: ProcessingState;
   processingStartedAt?: FirebaseFirestore.Timestamp;
   error?: string;
+  // Anti-repetition: last N suggestions for this experience
+  recentSuggestions?: SuggestionEntry[];
 }
 
 // Data sent to iOS app via Firestore sync

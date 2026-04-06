@@ -7,6 +7,8 @@ import { onCall, onRequest, HttpsError } from "firebase-functions/v2/https";
 import {
   FirestoreUser,
   FirestoreExperience,
+  FirestoreUserResult,
+  SuggestionEntry,
   TriggerConfig,
   ContextDependency,
 } from "./models/types";
@@ -27,6 +29,16 @@ admin.initializeApp({
 });
 
 const db = admin.firestore();
+
+function extractSuggestionValue(resultJson: string, widget?: string): string | null {
+  try {
+    const parsed = JSON.parse(resultJson) as Record<string, unknown>;
+    if (widget === "map")   return (parsed.placeName as string) ?? null;
+    if (widget === "photo") return (parsed.imageQuery as string) ?? null;
+    const msg = parsed.message as string | undefined;
+    return msg ? msg.slice(0, 60) : null;
+  } catch { return null; }
+}
 
 interface ExecuteExperienceOptions {
   rescheduleInterval: boolean;
@@ -66,6 +78,11 @@ async function executeExperienceForUser(
     .collection("latest")
     .doc(experienceId);
 
+  // Read existing suggestion history before setting processing state
+  const existingDoc = await resultRef.get();
+  const existingData = existingDoc.data() as FirestoreUserResult | undefined;
+  const recentSuggestions: SuggestionEntry[] = existingData?.recentSuggestions ?? [];
+
   // Set processing state
   await resultRef.set(
     {
@@ -101,6 +118,7 @@ async function executeExperienceForUser(
         widgetType: experience.outputSpec?.widget,
         needsWebSearch: experience.needsWebSearch,
         outputLength: experience.outputLength,
+        recentSuggestions,
       }
     );
 
@@ -123,6 +141,13 @@ async function executeExperienceForUser(
       }
     }
 
+    // Build updated suggestion history (cap at 10)
+    const MAX_SUGGESTIONS = 10;
+    const newValue = extractSuggestionValue(resolvedResult, experience.outputSpec?.widget);
+    const updatedSuggestions: SuggestionEntry[] = newValue
+      ? [...recentSuggestions, { value: newValue, generatedAt: admin.firestore.Timestamp.now() }].slice(-MAX_SUGGESTIONS)
+      : recentSuggestions;
+
     // Store completed result
     await resultRef.set(
       {
@@ -134,6 +159,7 @@ async function executeExperienceForUser(
         triggerType: experience.triggerConfig.type,
         processingState: "completed",
         error: FieldValue.delete(),
+        recentSuggestions: updatedSuggestions,
       },
       { merge: true }
     );

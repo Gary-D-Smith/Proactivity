@@ -6,6 +6,7 @@ import { defineString } from "firebase-functions/params";
 import {
   AnthropicResponse,
   ResolvedContext,
+  SuggestionEntry,
 } from "../models/types";
 
 // Define the API key as a Firebase secret/param
@@ -240,6 +241,7 @@ export class AnthropicService {
       widgetType?: string;
       needsWebSearch?: boolean;
       outputLength?: string;
+      recentSuggestions?: SuggestionEntry[];
     }
   ): Promise<string> {
     const contextualPrompt = this.buildContextualPrompt(basePrompt, triggerContext);
@@ -257,6 +259,7 @@ export class AnthropicService {
       currentTime: Date;
       additionalContext?: Record<string, unknown>;
       resolvedContext?: ResolvedContext;
+      recentSuggestions?: SuggestionEntry[];
     }
   ): string {
     let prompt = "";
@@ -295,6 +298,11 @@ export class AnthropicService {
       for (const [key, value] of Object.entries(context.additionalContext)) {
         prompt += `${key}: ${JSON.stringify(value)}\n`;
       }
+    }
+
+    if (context.recentSuggestions && context.recentSuggestions.length > 0) {
+      const list = context.recentSuggestions.map((s) => `- ${s.value}`).join("\n");
+      prompt += `\nPreviously suggested — do not repeat these:\n${list}\n`;
     }
 
     prompt += "\n" + basePrompt;
