@@ -251,16 +251,25 @@ struct FlowHistoryDetailSheet: View {
                                 }
 
                                 // Photo preview
-                                if case .photo = detectedOutput, let uiImage = photoImage {
-                                    Image(uiImage: uiImage)
-                                        .resizable()
-                                        .scaledToFill()
-                                        .frame(height: 200)
-                                        .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
-                                        .contentShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
-                                        .onTapGesture { selectedZoomImage = IdentifiableImage(image: uiImage) }
-                                        .padding(.horizontal, 22)
-                                        .padding(.top, 20)
+                                if case .photo(let photoOut) = detectedOutput, let uiImage = photoImage {
+                                    VStack(spacing: 12) {
+                                        if let title = photoOut.imageTitle, !title.isEmpty {
+                                            Text(title)
+                                                .font(.custom("Platypi", size: 16).italic().weight(.medium))
+                                                .foregroundStyle(.white)
+                                                .multilineTextAlignment(.center)
+                                        }
+
+                                        Image(uiImage: uiImage)
+                                            .resizable()
+                                            .scaledToFill()
+                                            .frame(height: 200)
+                                            .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                                            .contentShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                                            .onTapGesture { selectedZoomImage = IdentifiableImage(image: uiImage) }
+                                    }
+                                    .padding(.horizontal, 22)
+                                    .padding(.top, 20)
                                 }
 
                                 AppMarkdownText(

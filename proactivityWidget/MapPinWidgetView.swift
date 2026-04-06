@@ -19,79 +19,161 @@ struct MapPinWidgetView: View {
     let flowHistory: FlowHistoryWidgetData
     let family: WidgetFamily
 
-    // Cached static map snapshot (generated at experience-run time by MKMapSnapshotter)
-    private var mapImage: UIImage? {
+    private var cachedImage: UIImage? {
         guard let filename = flowHistory.imageCacheFilename,
               let url = WidgetDataService.shared.imageURLInAppGroup(filename: filename),
               let img = UIImage(contentsOfFile: url.path) else { return nil }
         return img
     }
 
-    private var placeName: String { flowHistory.mapPlaceName ?? "" }
+    private var displayTitle: String {
+        if let p = flowHistory.mapPlaceName, !p.isEmpty { return p }
+        if let t = flowHistory.imageTitle, !t.isEmpty { return t }
+        return ""
+    }
+
+    private var displayCaption: String {
+        if let c = flowHistory.shortCaption, !c.isEmpty { return c }
+        let words = flowHistory.outputMessage
+            .replacingOccurrences(of: #"<[^>]+>"#, with: "", options: .regularExpression)
+            .split(separator: " ")
+        return words.prefix(6).joined(separator: " ") + (words.count > 6 ? "..." : "")
+    }
 
     var body: some View {
+        VStack(spacing: 0) {
+            switch family {
+            case .systemSmall:
+                smallLayout
+            case .systemMedium:
+                mediumLayout
+            case .systemLarge:
+                largeLayout
+            default:
+                smallLayout
+            }
+        }
+        .containerBackground(for: .widget) {
+            Color.white
+        }
+    }
+
+    private var smallLayout: some View {
+        VStack(spacing: 0) {
+            Spacer(minLength: 6)
+
+            ZStack(alignment: .bottom) {
+                mapView(width: 140, height: 95)
+
+                if !displayTitle.isEmpty {
+                    Text(displayTitle)
+                        .font(.custom("Platypi", size: 10).italic().weight(.medium))
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 3)
+                        .background(Color(white: 0.94))
+                        .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
+                        .offset(y: 8)
+                }
+            }
+
+            Spacer(minLength: 10)
+
+            Text(displayCaption)
+                .font(.custom("Lexend-Bold", size: 11))
+                .foregroundStyle(.black)
+                .multilineTextAlignment(.center)
+                .lineLimit(3)
+                .padding(.horizontal, 6)
+
+            Spacer(minLength: 6)
+        }
+    }
+
+    private var mediumLayout: some View {
         GeometryReader { geo in
-            let s = geo.size.width / 165.0
-            // Reserve space for 3 tagline lines + top spacing
-            let taglineArea = 50 * s
-            let mapH = geo.size.height - taglineArea - 4 * s  // 4pt top pad
-            let hPad = 3 * s
-
             VStack(spacing: 0) {
-                // ── Place name chip ────────────────────────────────────────
-                if !placeName.isEmpty {
-                    HStack {
-                        Text(placeName)
-                            .font(.custom("Platypi-LightItalic", size: 9 * s))
-                            .foregroundStyle(.black)
-                            .lineLimit(1)
-                            .padding(.horizontal, 6 * s)
-                            .padding(.vertical, 3 * s)
-                            .background(Color.white.opacity(0.88), in: RoundedRectangle(cornerRadius: 4 * s, style: .continuous))
-                        Spacer()
-                    }
-                    .padding(.horizontal, hPad + 2 * s)
-                    .padding(.bottom, 3 * s)
-                }
+                Spacer(minLength: 8)
 
-                // ── Map image ──────────────────────────────────────────────
-                ZStack {
-                    if let img = mapImage {
-                        Image(uiImage: img)
-                            .resizable()
-                            .scaledToFill()
-                            .frame(width: geo.size.width - hPad * 2, height: mapH)
-                            .clipShape(RoundedRectangle(cornerRadius: 12 * s, style: .continuous))
-                    } else {
-                        ZStack {
-                            RoundedRectangle(cornerRadius: 12 * s, style: .continuous)
-                                .fill(Color(white: 0.88))
-                            Image(systemName: "map")
-                                .font(.system(size: 28 * s, weight: .light))
-                                .foregroundStyle(Color(white: 0.55))
-                        }
-                        .frame(width: geo.size.width - hPad * 2, height: mapH)
+                ZStack(alignment: .bottom) {
+                    mapView(width: geo.size.width - 32, height: 100)
+                        .padding(.horizontal, 16)
+
+                    if !displayTitle.isEmpty {
+                        Text(displayTitle)
+                            .font(.custom("Platypi", size: 12).italic().weight(.medium))
+                            .padding(.horizontal, 12)
+                            .padding(.vertical, 4)
+                            .background(Color(white: 0.94))
+                            .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
+                            .offset(y: 10)
                     }
                 }
-                .overlay(
-                    RoundedRectangle(cornerRadius: 12 * s, style: .continuous)
-                        .strokeBorder(Color(white: 0.85), lineWidth: 3 * s)
-                )
-                .padding(.top, 4 * s)
-                .padding(.horizontal, hPad)
 
-                // ── Tagline ────────────────────────────────────────────────
-                Text(flowHistory.outputMessage)
-                    .font(.custom("Lexend-Regular", size: 10 * s))
+                Spacer(minLength: 18)
+
+                Text(displayCaption)
+                    .font(.custom("Lexend-Bold", size: 14))
                     .foregroundStyle(.black)
                     .multilineTextAlignment(.center)
-                    .lineLimit(3)
-                    .padding(.horizontal, 6 * s)
-                    .padding(.top, 5 * s)
+                    .lineLimit(1)
+                    .padding(.horizontal, 24)
 
-                Spacer(minLength: 0)
+                Spacer(minLength: 8)
             }
-            .frame(width: geo.size.width, height: geo.size.height)
         }
+    }
+
+    private var largeLayout: some View {
+        VStack(spacing: 0) {
+            Spacer()
+
+            ZStack(alignment: .bottom) {
+                mapView(width: 300, height: 210)
+                
+                if !displayTitle.isEmpty {
+                    Text(displayTitle)
+                        .font(.custom("Platypi", size: 14).italic().weight(.medium))
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 4)
+                        .background(Color(white: 0.94))
+                        .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+                        .offset(y: 6)
+                }
+            }
+            
+            Spacer(minLength: 20)
+            
+            Text(displayCaption)
+                .font(.custom("Lexend-Bold", size: 24))
+                .foregroundStyle(.black)
+                .multilineTextAlignment(.center)
+                .lineLimit(3)
+                .padding(.horizontal, 24)
+            
+            Spacer()
+        }
+    }
+
+    private func mapView(width: CGFloat, height: CGFloat) -> some View {
+        ZStack {
+            if let img = cachedImage {
+                Image(uiImage: img)
+                    .resizable()
+                    .aspectRatio(contentMode: .fill)
+                    .frame(width: width, height: height)
+                    .clipped()
+            } else {
+                Color(white: 0.92)
+                Image(systemName: "map.fill")
+                    .font(.system(size: 30))
+                    .foregroundStyle(.gray)
+            }
+        }
+        .frame(width: width, height: height)
+        .clipShape(RoundedRectangle(cornerRadius: 15, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: 15, style: .continuous)
+                .strokeBorder(Color(white: 0.94), lineWidth: 5)
+        )
     }
 }

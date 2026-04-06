@@ -64,9 +64,7 @@ struct PhotoWidgetView: View {
             Spacer()
             
             ZStack(alignment: .bottom) {
-                photoImage
-                    .frame(width: 135, height: 95)
-                    .clipped()
+                photoImage(width: 135, height: 95)
                 
                 if !displayTitle.isEmpty {
                     // Title chip
@@ -95,9 +93,7 @@ struct PhotoWidgetView: View {
 
     private var mediumLayout: some View {
         HStack(spacing: 16) {
-            photoImage
-                .frame(width: 140, height: 100)
-                .clipped()
+            photoImage(width: 140, height: 100)
                 .padding(.leading, 18)
             
             VStack(alignment: .leading, spacing: 4) {
@@ -125,9 +121,7 @@ struct PhotoWidgetView: View {
             Spacer()
             
             ZStack(alignment: .bottom) {
-                photoImage
-                    .frame(width: 300, height: 210)
-                    .clipped()
+                photoImage(width: 300, height: 210)
                 
                 if !displayTitle.isEmpty {
                     Text(displayTitle)
@@ -153,20 +147,22 @@ struct PhotoWidgetView: View {
         }
     }
 
-    private var photoImage: some View {
+    private func photoImage(width: CGFloat, height: CGFloat) -> some View {
         ZStack {
             if let img = cachedImage {
                 Image(uiImage: img)
                     .resizable()
                     .aspectRatio(contentMode: .fill)
+                    .frame(width: width, height: height)
+                    .clipped()
             } else {
                 Color(white: 0.92)
                 Text(flowHistory.experienceEmoji)
                     .font(.system(size: 40))
             }
         }
+        .frame(width: width, height: height)
         .clipShape(RoundedRectangle(cornerRadius: 15, style: .continuous))
-        .clipped()
         .overlay(
             RoundedRectangle(cornerRadius: 15, style: .continuous)
                 .strokeBorder(Color(white: 0.94), lineWidth: 5)
