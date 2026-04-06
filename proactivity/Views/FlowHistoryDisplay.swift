@@ -313,6 +313,18 @@ struct FlowHistoryCard: View {
                         .padding(.bottom, 6)
                 }
 
+                // Image title for photo results
+                if let photoOut = try? flowHistory.getOutputAsJSON(PhotoOutput.self), 
+                   photoOut.style == "photo",
+                   let title = photoOut.imageTitle, !title.isEmpty {
+                    Text(title)
+                        .font(.custom("Platypi", size: 13).italic().weight(.medium))
+                        .foregroundStyle(Color(white: 0.6))
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(.horizontal, 20)
+                        .padding(.bottom, 6)
+                }
+
                 // Output text — truncated to 3 lines
                 Text(outputMessage)
                     .font(.custom("Lexend-Regular", size: 14))
@@ -321,7 +333,7 @@ struct FlowHistoryCard: View {
                     .lineLimit(3)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(.horizontal, 20)
-                    .padding(.top, (previewImage == nil && (try? flowHistory.getOutputAsJSON(MapOutput.self)) == nil) ? 22 : 0)
+                    .padding(.top, (previewImage == nil && (try? flowHistory.getOutputAsJSON(MapOutput.self)) == nil && (try? flowHistory.getOutputAsJSON(PhotoOutput.self))?.imageTitle == nil) ? 22 : 0)
                     .padding(.bottom, 20)
                 
                 // Footer

@@ -234,7 +234,9 @@ class FlowHistoryService {
             MKMapSnapshotter(options: options).start { snapshot, _ in
                 guard let snapshot else { continuation.resume(returning: nil); return }
 
-                let renderer = UIGraphicsImageRenderer(size: snapshot.image.size)
+                let format = UIGraphicsImageRendererFormat()
+                format.scale = 1.0 // Fixed scale for predictable pixel area
+                let renderer = UIGraphicsImageRenderer(size: snapshot.image.size, format: format)
                 let image = renderer.image { _ in
                     snapshot.image.draw(at: .zero)
                     let pin = UIImage(named: "MapPin")
@@ -256,7 +258,7 @@ class FlowHistoryService {
     /// Downloads an image from a Firebase Storage path or plain URL and saves it to the App Group.
     /// Returns the cached filename on success, or nil on failure.
     func downloadAndCacheImage(from source: String) async -> String? {
-        let data: Data?
+        var data: Data?
         if source.hasPrefix("experience-images/") || (!source.hasPrefix("http") && source.contains("/")) {
             // Firebase Storage path — download via SDK (handles auth automatically)
             data = await downloadFromStorage(path: source)
@@ -264,9 +266,33 @@ class FlowHistoryService {
             // Plain URL
             data = await downloadFromURL(source)
         }
-        guard let data, data.count > 1024 else { return nil }
+        guard let rawData = data, rawData.count > 1024 else { return nil }
+
+        // --- Downscale for WidgetKit limits ---
+        // WidgetKit archival fails if images in the timeline are too large (approx > 1MP total area).
+        // 1800x900 = 1.62M pixels (too large). 1000x1000 = 1.0M pixels (safe).
+        var finalData = rawData
+        if let image = UIImage(data: rawData) {
+            let maxArea: CGFloat = 1_000_000 // 1 million pixels
+            let currentArea = image.size.width * image.size.height
+            if currentArea > maxArea {
+                let scale = sqrt(maxArea / currentArea)
+                let newSize = CGSize(width: floor(image.size.width * scale), height: floor(image.size.height * scale))
+                
+                UIGraphicsBeginImageContextWithOptions(newSize, false, 1.0)
+                image.draw(in: CGRect(origin: .zero, size: newSize))
+                let downscaledImage = UIGraphicsGetImageFromCurrentImageContext()
+                UIGraphicsEndImageContext()
+                
+                if let downscaledData = downscaledImage?.jpegData(compressionQuality: 0.8) {
+                    finalData = downscaledData
+                    print("[Photo] 📸 Downscaled large image (\(Int(image.size.width))x\(Int(image.size.height))) to (\(Int(newSize.width))x\(Int(newSize.height))) for WidgetKit")
+                }
+            }
+        }
+
         let filename = "\(UUID().uuidString).jpg"
-        return WidgetDataService.shared.saveImageToAppGroup(data: data, filename: filename) ? filename : nil
+        return WidgetDataService.shared.saveImageToAppGroup(data: finalData, filename: filename) ? filename : nil
     }
 
     private func downloadFromStorage(path: String) async -> Data? {
