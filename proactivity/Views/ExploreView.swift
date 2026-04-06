@@ -150,6 +150,17 @@ struct ExploreView: View {
         (nil,                "Other",            "🧩")
     ]
 
+    private func colorForCategory(_ cat: String?) -> String {
+        switch cat {
+        case "touch_grass": return "#A2D033" // Lime
+        case "creative_hustle": return "#9747FF" // Purple
+        case "locked_in": return "#4D92EB" // Blue
+        case "gym_rat": return "#FF8F1F" // Orange
+        case "side_quest": return "#00BFC5" // Cyan
+        default: return "#00C875" // Green
+        }
+    }
+
     private var cardsSection: some View {
         LazyVStack(spacing: 0) {
             if userService.isPaused {
@@ -188,7 +199,7 @@ struct ExploreView: View {
                                 .font(.system(size: 18))
                             Text(section.label.uppercased())
                                 .font(.custom("Lexend-Regular", size: 12).weight(.semibold))
-                                .foregroundStyle(Color(hex: "6d6d6d"))
+                                .foregroundStyle(Color(hex: colorForCategory(section.key)))
                                 .tracking(2)
                         }
                         .frame(maxWidth: .infinity, alignment: .leading)
@@ -274,7 +285,7 @@ private struct ExploreCard: View {
                     .frame(width: 40, height: 40)
                 Image(systemName: isEnabled ? (isPaused ? "pause.circle.fill" : "checkmark.circle.fill") : "plus.circle")
                     .font(.system(size: 44, weight: .light))
-                    .foregroundStyle(isEnabled ? (isPaused ? Color(hex: "6d6d6d") : Color.brand) : Color.white.opacity(0.35))
+                    .foregroundStyle(isEnabled ? (isPaused ? Color(hex: "6d6d6d") : Color(hex: exp.colorHex ?? "#FF8F1F")) : Color.white.opacity(0.35))
                     .contentTransition(.symbolEffect(.replace))
             }
             .offset(x: 18, y: 12)

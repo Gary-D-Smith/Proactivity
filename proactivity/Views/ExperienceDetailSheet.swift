@@ -16,7 +16,6 @@ struct ExperienceDetailSheet: View {
     @Environment(\.firebaseService) private var firebaseService
     @Environment(\.pushNotificationService) private var pushNotificationService
     @Query private var allHistory: [FlowHistory]
-    @State private var highlightedSource: Int?
 
     init(exp: Experience) {
         self.exp = exp
@@ -206,7 +205,16 @@ struct ExperienceDetailSheet: View {
         }
         .padding(.horizontal, 15)
         .padding(.vertical, 5)
-        .background(Color(hex: "404040"), in: Capsule())
+        .padding(.horizontal, 15)
+        .padding(.vertical, 5)
+        .background(
+            Capsule()
+                .fill(Color(hex: "2a2a2a"))
+        )
+        .overlay(
+            Capsule()
+                .stroke(Color(hex: exp.colorHex ?? "#FF8F1F").opacity(0.8), lineWidth: 1.5)
+        )
     }
 
     private var toggleRow: some View {
@@ -228,7 +236,7 @@ struct ExperienceDetailSheet: View {
                 )
             )
             .labelsHidden()
-            .tint(Color.brand)
+            .tint(Color(hex: exp.colorHex ?? "#FF8F1F"))
             .scaleEffect(1.2)
             .frame(width: 58) // account for scaled-up toggle hit area
 
@@ -246,9 +254,6 @@ struct ExperienceDetailSheet: View {
         let isExample = parsed == nil && fallbackText != nil
         let displayBody = parsed?.richBody ?? fallbackText
         let sources = parsed?.sources ?? []
-        let sourceLinks = sources.enumerated().compactMap { idx, s in
-            URL(string: s.url).map { (num: idx + 1, title: s.title, url: $0) }
-        }
 
         return ZStack(alignment: .topLeading) {
             // Dashed border box
@@ -264,19 +269,11 @@ struct ExperienceDetailSheet: View {
                     AppMarkdownText(
                         text: body,
                         fontSize: 14,
-                        color: isExample ? Color(hex: "c0c0c0") : .white,
-                        onCitationTap: parsed != nil ? { num in
-                            withAnimation { proxy.scrollTo("exp-source-\(num)", anchor: .center) }
-                            highlightedSource = num
-                            Task {
-                                try? await Task.sleep(nanoseconds: 1_500_000_000)
-                                highlightedSource = nil
-                            }
-                        } : nil
+                        color: isExample ? Color(hex: "c0c0c0") : .white
                     )
                     .padding(.horizontal, 20)
                     .padding(.top, 32)
-                    .padding(.bottom, sourceLinks.isEmpty ? 20 : 12)
+                    .padding(.bottom, sources.isEmpty ? 20 : 12)
                 } else {
                     OutputSkeletonView()
                         .padding(.horizontal, 20)
@@ -284,8 +281,8 @@ struct ExperienceDetailSheet: View {
                         .padding(.bottom, 20)
                 }
 
-                // Sources — only shown for live output with web-search citations
-                if !sourceLinks.isEmpty {
+                // Sources — only shown for live output with web-search results
+                if !sources.isEmpty {
                     Rectangle()
                         .fill(Color(hex: "333333"))
                         .frame(height: 1)
@@ -298,29 +295,21 @@ struct ExperienceDetailSheet: View {
                         .padding(.top, 10)
 
                     VStack(alignment: .leading, spacing: 2) {
-                        ForEach(sourceLinks, id: \.url) { source in
-                            Link(destination: source.url) {
-                                HStack(spacing: 5) {
-                                    Text("[\(source.num)]")
-                                        .font(.custom("Lexend-Regular", size: 10))
-                                        .foregroundStyle(Color.brand.opacity(0.7))
-                                    Image(systemName: "arrow.up.right.square")
-                                        .font(.system(size: 10, weight: .medium))
-                                    Text(source.title)
-                                        .font(.custom("Lexend-Regular", size: 12))
-                                        .lineLimit(1)
+                        ForEach(sources, id: \.url) { source in
+                            if let url = URL(string: source.url) {
+                                Link(destination: url) {
+                                    HStack(spacing: 5) {
+                                        Image(systemName: "arrow.up.right.square")
+                                            .font(.system(size: 10, weight: .medium))
+                                        Text(source.title)
+                                            .font(.custom("Lexend-Regular", size: 12))
+                                            .lineLimit(1)
+                                    }
+                                    .foregroundStyle(Color(hex: exp.colorHex ?? "#007BFF"))
                                 }
-                                .foregroundStyle(Color.brand)
+                                .padding(.vertical, 5)
+                                .padding(.horizontal, 8)
                             }
-                            .padding(.vertical, 5)
-                            .padding(.horizontal, 8)
-                            .background(
-                                RoundedRectangle(cornerRadius: 6, style: .continuous)
-                                    .fill(highlightedSource == source.num
-                                          ? Color.brand.opacity(0.15) : Color.clear)
-                            )
-                            .animation(.easeInOut(duration: 0.35), value: highlightedSource)
-                            .id("exp-source-\(source.num)")
                         }
                     }
                     .padding(.horizontal, 12)
@@ -361,7 +350,11 @@ struct ExperienceDetailSheet: View {
                 .foregroundStyle(.white)
                 .padding(.horizontal, 14)
                 .padding(.vertical, 5)
-                .background(Color(hex: "444444"), in: RoundedRectangle(cornerRadius: 5))
+                .background(
+                    RoundedRectangle(cornerRadius: 5)
+                        .fill(Color(hex: "2a2a2a"))
+                        .shadow(color: Color(hex: exp.colorHex ?? "#FF8F1F").opacity(0.4), radius: 6, x: 0, y: 0)
+                )
                 .offset(x: 16, y: -14)
         }
         .padding(.top, 14)

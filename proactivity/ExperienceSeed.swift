@@ -308,6 +308,7 @@ func seedDefaultExperiences(context: ModelContext) {
             if let defaultExp = buttonExperiences.first(where: { $0.title == existingExp.title }) {
                 existingExp.triggerJSON = Data.from(TriggerSpec(type: "button"))
                 existingExp.flowJSON = Data.from(FlowSpec(prompt: defaultExp.prompt, needsWebSearch: true, outputLength: defaultExp.outputLength))
+                existingExp.colorHex = "#FFC72C" // Yellow for tools
                 existingExp.updatedAt = .now
             }
         }
@@ -322,7 +323,8 @@ func seedDefaultExperiences(context: ModelContext) {
                 flowJSON: Data.from(FlowSpec(prompt: defaultExp.prompt, needsWebSearch: true, outputLength: defaultExp.outputLength)),
                 creator_ID: UUID(),
                 outputSpecsJSON: Data.from(OutputSpec(theme: defaultExp.theme, widget: defaultExp.widget)),
-                exampleJSON: Data.from(ExampleSpec(title: "\(defaultExp.title) Digest", body: defaultExp.descrip, image: nil))
+                exampleJSON: Data.from(ExampleSpec(title: "\(defaultExp.title) Digest", body: defaultExp.descrip, image: nil)),
+                colorHex: "#FFC72C"
             )
             context.insert(newExp)
         }
@@ -337,12 +339,24 @@ func seedDefaultExperiences(context: ModelContext) {
                 flowJSON: Data.from(FlowSpec(prompt: intervalExp.prompt, contextDependencies: intervalExp.contextDependencies, outputLength: intervalExp.outputLength)),
                 creator_ID: UUID(),
                 outputSpecsJSON: Data.from(OutputSpec(theme: intervalExp.theme, widget: intervalExp.widget)),
-                exampleJSON: Data.from(ExampleSpec(title: "\(intervalExp.title) Result", body: intervalExp.descrip, image: nil))
+                exampleJSON: Data.from(ExampleSpec(title: "\(intervalExp.title) Result", body: intervalExp.descrip, image: nil)),
+                colorHex: "#00C875" // Green for updates
             )
             context.insert(newExp)
         }
 
-        // Update existing proactive experiences (refresh prompts + output specs)
+        func colorForCategory(_ cat: String?) -> String {
+            switch cat {
+            case "touch_grass": return "#A2D033" // Lime
+            case "creative_hustle": return "#9747FF" // Purple
+            case "locked_in": return "#4D92EB" // Blue
+            case "gym_rat": return "#FF8F1F" // Orange
+            case "side_quest": return "#00BFC5" // Cyan
+            default: return "#00C875" // Green
+            }
+        }
+
+        // Update existing proactive experiences (refresh prompts + output specs + colors)
         for existingExp in existingExperiences {
             if let exp = proactiveExperiences.first(where: { $0.title == existingExp.title }) {
                 existingExp.flowJSON = Data.from(FlowSpec(
@@ -352,6 +366,7 @@ func seedDefaultExperiences(context: ModelContext) {
                     outputLength: exp.outputLength
                 ))
                 existingExp.outputSpecsJSON = Data.from(OutputSpec(theme: exp.theme, widget: exp.widget))
+                existingExp.colorHex = colorForCategory(exp.category)
                 existingExp.updatedAt = .now
             }
         }
@@ -372,7 +387,8 @@ func seedDefaultExperiences(context: ModelContext) {
                 creator_ID: UUID(),
                 outputSpecsJSON: Data.from(OutputSpec(theme: exp.theme, widget: exp.widget)),
                 exampleJSON: Data.from(ExampleSpec(title: "\(exp.title) Result", body: exp.descrip, image: nil)),
-                category: exp.category
+                category: exp.category,
+                colorHex: colorForCategory(exp.category)
             )
             context.insert(newExp)
         }

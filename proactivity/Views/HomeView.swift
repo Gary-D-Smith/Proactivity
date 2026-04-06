@@ -528,7 +528,25 @@ private struct HomeRunButton: View {
         }
         .frame(width: 130)
         .frame(minHeight: 118, maxHeight: .infinity)
-        .background(Color(hex: "4b4b4b"), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+        .background(
+            RoundedRectangle(cornerRadius: 10, style: .continuous)
+                .fill(Color(hex: "2a2a2a"))
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 10, style: .continuous)
+                .stroke(
+                    LinearGradient(
+                        stops: [
+                            .init(color: Color(hex: experience.colorHex ?? "#444444").opacity(0.8), location: 0.0),
+                            .init(color: Color(hex: experience.colorHex ?? "#444444").opacity(0.3), location: 0.2),
+                            .init(color: .clear, location: 0.5)
+                        ],
+                        startPoint: .topLeading,
+                        endPoint: UnitPoint(x: 0.8, y: 0.8)
+                    ),
+                    lineWidth: 1.0
+                )
+        )
         .contentShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
         .onTapGesture { onCardTap() }
     }

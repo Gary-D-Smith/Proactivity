@@ -14,7 +14,6 @@ struct FlowHistoryDetailSheet: View {
     let experience: Experience?
 
     @State private var showCopied = false
-    @State private var highlightedSource: Int?
 
     // MARK: - Computed
 
@@ -156,7 +155,11 @@ struct FlowHistoryDetailSheet: View {
                             .foregroundStyle(.white)
                             .padding(.horizontal, 10)
                             .padding(.vertical, 6)
-                            .background(Color(hex: "444444"), in: RoundedRectangle(cornerRadius: 6))
+                            .background(
+                                RoundedRectangle(cornerRadius: 6)
+                                    .fill(Color(hex: "2a2a2a"))
+                                    .shadow(color: Color(hex: experience?.colorHex ?? "#FF8F1F").opacity(0.4), radius: 6, x: 0, y: 0)
+                            )
 
                         Spacer(minLength: 8)
 
@@ -260,15 +263,7 @@ struct FlowHistoryDetailSheet: View {
                                 AppMarkdownText(
                                     text: parsedOutput.richBody,
                                     fontSize: 12,
-                                    color: .white,
-                                    onCitationTap: { num in
-                                        withAnimation { proxy.scrollTo("hist-source-\(num)", anchor: .center) }
-                                        highlightedSource = num
-                                        Task {
-                                            try? await Task.sleep(nanoseconds: 1_500_000_000)
-                                            highlightedSource = nil
-                                        }
-                                    }
+                                    color: .white
                                 )
                                 .padding(.horizontal, 22)
                                 .padding(.top, 28)
@@ -287,31 +282,20 @@ struct FlowHistoryDetailSheet: View {
                                         .padding(.top, 12)
 
                                     VStack(alignment: .leading, spacing: 2) {
-                                        ForEach(Array(parsedOutput.sources.enumerated()), id: \.element.url) { idx, source in
-                                            let sourceNum = idx + 1
+                                        ForEach(parsedOutput.sources, id: \.url) { source in
                                             if let url = URL(string: source.url) {
                                                 Link(destination: url) {
                                                     HStack(spacing: 5) {
-                                                        Text("[\(sourceNum)]")
-                                                            .font(.custom("Lexend-Regular", size: 10))
-                                                            .foregroundStyle(Color.brand.opacity(0.7))
                                                         Image(systemName: "arrow.up.right.square")
                                                             .font(.system(size: 10, weight: .medium))
                                                         Text(source.title)
                                                             .font(.custom("Lexend-Regular", size: 12))
                                                             .lineLimit(1)
                                                     }
-                                                    .foregroundStyle(Color.brand)
+                                                    .foregroundStyle(Color(hex: experience?.colorHex ?? "#007BFF"))
                                                 }
                                                 .padding(.vertical, 5)
                                                 .padding(.horizontal, 8)
-                                                .background(
-                                                    RoundedRectangle(cornerRadius: 6, style: .continuous)
-                                                        .fill(highlightedSource == sourceNum
-                                                              ? Color.brand.opacity(0.15) : Color.clear)
-                                                )
-                                                .animation(.easeInOut(duration: 0.35), value: highlightedSource)
-                                                .id("hist-source-\(sourceNum)")
                                             }
                                         }
                                     }

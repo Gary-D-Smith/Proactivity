@@ -1,6 +1,5 @@
 import SwiftUI
 import Foundation
-import UIKit
 
 // MARK: - Markdown Text View
 
@@ -11,10 +10,6 @@ struct AppMarkdownText: View {
     let text: String
     let fontSize: CGFloat
     let color: Color
-    /// When provided, body blocks containing [[N]] citation markers render as
-    /// interactive UITextView; tapping [N] calls this closure with the number.
-    var onCitationTap: ((Int) -> Void)? = nil
-
     private enum Block: Identifiable {
         case heading(id: Int, level: Int, content: String)
         case body(id: Int, lines: String)
@@ -61,27 +56,18 @@ struct AppMarkdownText: View {
             ForEach(blocks) { block in
                 switch block {
                 case .heading(_, let level, let content):
-                    Text(stripCitationMarkers(content))
+                    Text(content)
                         .font(Font.custom("Lexend", size: headingSize(level: level)).weight(.semibold))
                         .foregroundStyle(color)
                         .padding(.top, level <= 2 ? 8 : 4)
                         .padding(.bottom, 1)
 
                 case .body(_, let lines):
-                    bodyBlockView(lines)
+                    plainBodyText(lines)
                 }
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-    }
-
-    @ViewBuilder
-    private func bodyBlockView(_ lines: String) -> some View {
-        if let tap = onCitationTap, hasCitationMarkers(lines) {
-            CitationBodyText(text: lines, fontSize: fontSize, color: color, onCitationTap: tap)
-        } else {
-            plainBodyText(stripCitationMarkers(lines))
-        }
     }
 
     @ViewBuilder
@@ -91,13 +77,13 @@ struct AppMarkdownText: View {
             options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace)
         ) {
             Text(attr)
-                .font(Font.custom("Lexend-Regular", size: fontSize))
+                .font(Font.custom("Lexend", size: fontSize))
                 .foregroundStyle(color)
                 .lineSpacing(4)
                 .fixedSize(horizontal: false, vertical: true)
         } else {
             Text(text)
-                .font(Font.custom("Lexend-Regular", size: fontSize))
+                .font(Font.custom("Lexend", size: fontSize))
                 .foregroundStyle(color)
                 .lineSpacing(4)
                 .fixedSize(horizontal: false, vertical: true)
@@ -112,140 +98,6 @@ struct AppMarkdownText: View {
         default: return fontSize + 1
         }
     }
-}
-
-// MARK: - Citation Helpers
-
-/// True if `text` contains any [[N]] citation markers.
-func hasCitationMarkers(_ text: String) -> Bool {
-    text.range(of: #"\[\[\d+\]\]"#, options: .regularExpression) != nil
-}
-
-/// Strips all [[N]] citation markers from `text`.
-func stripCitationMarkers(_ text: String) -> String {
-    text.replacingOccurrences(of: #"\[\[\d+\]\]"#, with: "", options: .regularExpression)
-}
-
-// MARK: - Citation Body Text
-
-/// Renders a paragraph that may contain [[N]] citation markers as a non-scrolling
-/// UITextView. Citation numbers appear as tappable superscript [N] in brand color;
-/// tapping calls `onCitationTap` with the citation number.
-struct CitationBodyText: UIViewRepresentable {
-    let text: String
-    let fontSize: CGFloat
-    let color: Color
-    let onCitationTap: (Int) -> Void
-
-    func makeUIView(context: Context) -> UITextView {
-        let tv = UITextView()
-        tv.isEditable = false
-        tv.isScrollEnabled = false
-        tv.backgroundColor = .clear
-        tv.textContainerInset = .zero
-        tv.textContainer.lineFragmentPadding = 0
-        tv.linkTextAttributes = [
-            .foregroundColor: UIColor(Color.brand),
-            .underlineStyle: NSNumber(value: 0)
-        ]
-        tv.delegate = context.coordinator
-        return tv
-    }
-
-    func updateUIView(_ tv: UITextView, context: Context) {
-        context.coordinator.parent = self
-        tv.attributedText = buildAttributedString()
-    }
-
-    func sizeThatFits(_ proposal: ProposedViewSize, uiView: UITextView, context: Context) -> CGSize? {
-        let w = proposal.width ?? (uiView.bounds.width > 0 ? uiView.bounds.width : 375 - 44)
-        let h = uiView.sizeThatFits(CGSize(width: w, height: .infinity)).height
-        return CGSize(width: w, height: h)
-    }
-
-    func makeCoordinator() -> Coordinator { Coordinator(parent: self) }
-
-    final class Coordinator: NSObject, UITextViewDelegate {
-        var parent: CitationBodyText
-        init(parent: CitationBodyText) { self.parent = parent }
-
-        @available(iOS 17.0, *)
-        func textView(_ textView: UITextView, primaryActionFor textItem: UITextItem, defaultAction: UIAction) -> UIAction? {
-            if case .link(let url) = textItem.content,
-               url.scheme == "citation", let num = Int(url.host ?? "") {
-                parent.onCitationTap(num)
-                return nil
-            }
-            return defaultAction
-        }
-
-    }
-
-    private func buildAttributedString() -> NSAttributedString {
-        let baseFont = UIFont(name: "Lexend-Regular", size: fontSize) ?? .systemFont(ofSize: fontSize)
-        let boldFont = UIFont(name: "Lexend-SemiBold", size: fontSize) ?? .boldSystemFont(ofSize: fontSize)
-        let italicFont = UIFont(name: "Lexend-Light", size: fontSize) ?? baseFont
-        let uiColor = UIColor(color)
-        let ps = NSMutableParagraphStyle()
-        ps.lineSpacing = 4
-
-        let result = NSMutableAttributedString()
-        for part in _splitByCitations(text) {
-            switch part {
-            case .plain(let str):
-                result.append(_makeBodySegment(str, regular: baseFont, bold: boldFont,
-                                               italic: italicFont, color: uiColor, para: ps))
-            case .citation(let num):
-                let citeFont = UIFont(name: "Lexend-Regular", size: max(fontSize - 2, 8))
-                    ?? .systemFont(ofSize: max(fontSize - 2, 8))
-                result.append(NSAttributedString(string: "[\(num)]", attributes: [
-                    .font: citeFont,
-                    .foregroundColor: UIColor(Color.brand),
-                    .link: URL(string: "citation://\(num)")!,
-                    .baselineOffset: NSNumber(value: 2)
-                ]))
-            }
-        }
-        return result
-    }
-}
-
-private enum _TextPart { case plain(String); case citation(Int) }
-
-private func _splitByCitations(_ text: String) -> [_TextPart] {
-    var parts: [_TextPart] = []
-    var remaining = text
-    guard let regex = try? NSRegularExpression(pattern: #"\[\[(\d+)\]\]"#) else {
-        return [.plain(text)]
-    }
-    while !remaining.isEmpty {
-        let ns = remaining as NSString
-        guard let match = regex.firstMatch(in: remaining, range: NSRange(location: 0, length: ns.length)) else {
-            parts.append(.plain(remaining)); break
-        }
-        if match.range.location > 0 { parts.append(.plain(ns.substring(to: match.range.location))) }
-        if let num = Int(ns.substring(with: match.range(at: 1))) { parts.append(.citation(num)) }
-        remaining = String(ns.substring(from: match.range.location + match.range.length))
-    }
-    return parts
-}
-
-private func _makeBodySegment(_ text: String, regular: UIFont, bold: UIFont,
-                               italic: UIFont, color: UIColor, para: NSParagraphStyle) -> NSAttributedString {
-    guard let attr = try? AttributedString(markdown: text,
-                                           options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace)),
-          let ns = try? NSAttributedString(attr, including: \.uiKit) else {
-        return NSAttributedString(string: text, attributes: [.font: regular, .foregroundColor: color, .paragraphStyle: para])
-    }
-    let mutable = NSMutableAttributedString(attributedString: ns)
-    mutable.enumerateAttribute(.font, in: NSRange(location: 0, length: mutable.length)) { val, range, _ in
-        let traits = (val as? UIFont)?.fontDescriptor.symbolicTraits ?? []
-        let font: UIFont = traits.contains(.traitBold) ? bold : traits.contains(.traitItalic) ? italic : regular
-        mutable.addAttribute(.font, value: font, range: range)
-        mutable.addAttribute(.foregroundColor, value: color, range: range)
-        mutable.addAttribute(.paragraphStyle, value: para, range: range)
-    }
-    return mutable
 }
 
 /// Returns the heading level (1-6) if `line` starts with `## `, else 0.
@@ -345,6 +197,14 @@ extension Color {
     static let brand = Color(hex: "#007BFF")
     static let brandGreen = Color(hex: "#DAFF01")
     static let brandRed = Color(hex: "#FF0B0C")
+    
+    static let expOrange = Color(hex: "#FF8F1F")
+    static let expYellow = Color(hex: "#FFC72C")
+    static let expLime = Color(hex: "#A2D033")
+    static let expGreen = Color(hex: "#00C875")
+    static let expCyan = Color(hex: "#00BFC5")
+    static let expBlue = Color(hex: "#4D92EB")
+    static let expPurple = Color(hex: "#9747FF")
 
     init(hex: String) {
         let hex = hex.trimmingCharacters(in: CharacterSet.alphanumerics.inverted)

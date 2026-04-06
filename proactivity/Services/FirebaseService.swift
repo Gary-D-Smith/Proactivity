@@ -217,6 +217,20 @@ final class FirebaseService {
         }
     }
 
+    // MARK: - Image Refresh
+
+    /// Ask the server to re-run image search for an experience whose Storage file has expired.
+    /// Returns the new Storage path on success, or nil if no image was found.
+    @discardableResult
+    func refreshExperienceImage(experienceId: String) async throws -> String? {
+        guard let userId = userId else { throw FirebaseServiceError.notConfigured }
+        let functions = Functions.functions()
+        let data: [String: Any] = ["userId": userId, "experienceId": experienceId]
+        let result = try await functions.httpsCallable("refreshExperienceImage").call(data)
+        guard let responseData = result.data as? [String: Any] else { return nil }
+        return responseData["imagePath"] as? String
+    }
+
     // MARK: - Fetch Results
 
     /// Fetch latest results from server and update local database
@@ -327,6 +341,9 @@ final class FirebaseService {
                     if let placePhotoUrl = finalMapOut.placePhotoUrl, finalMapOut.placePhotoFilename == nil {
                         if let filename = await flowHistoryService.downloadAndCacheImage(from: placePhotoUrl) {
                             finalMapOut = finalMapOut.withPlacePhoto(filename)
+                        } else if let newPath = try? await refreshExperienceImage(experienceId: result.experienceId),
+                                  let filename = await flowHistoryService.downloadAndCacheImage(from: newPath) {
+                            finalMapOut = finalMapOut.withPlacePhoto(filename)
                         }
                     }
                     outputData = try? JSONEncoder().encode(finalMapOut)
@@ -340,7 +357,14 @@ final class FirebaseService {
                             print("[Photo] Image cached as: \(cachedFilename)")
                             finalPhotoOut = photoOut.withCacheFilename(cachedFilename)
                         } else {
-                            print("[Photo] ⚠️ Image download failed for URL: \(imageUrl)")
+                            print("[Photo] ⚠️ Image download failed — requesting refresh from server")
+                            if let newPath = try? await refreshExperienceImage(experienceId: result.experienceId),
+                               let cachedFilename = await flowHistoryService.downloadAndCacheImage(from: newPath) {
+                                print("[Photo] Image re-fetched and cached as: \(cachedFilename)")
+                                finalPhotoOut = PhotoOutput(style: finalPhotoOut.style, emoji: finalPhotoOut.emoji,
+                                    message: finalPhotoOut.message, imageQuery: finalPhotoOut.imageQuery,
+                                    imageUrl: newPath, imageCacheFilename: cachedFilename, sources: finalPhotoOut.sources)
+                            }
                         }
                     } else if photoOut.imageUrl == nil {
                         print("[Photo] ⚠️ Claude did not provide an imageUrl")
@@ -348,7 +372,7 @@ final class FirebaseService {
                     outputData = try? JSONEncoder().encode(finalPhotoOut)
                 } else if let parsed = try? JSONDecoder().decode(BasicOutput.self, from: jsonData) {
                     let emoji = result.outputEmoji ?? parsed.emoji
-                    outputData = try? JSONEncoder().encode(BasicOutput(style: "basic", emoji: emoji, message: parsed.message))
+                    outputData = try? JSONEncoder().encode(BasicOutput(style: "basic", emoji: emoji, message: parsed.message, sources: parsed.sources))
                 } else {
                     let output = BasicOutput(style: "basic", emoji: result.outputEmoji, message: result.result)
                     outputData = try? JSONEncoder().encode(output)

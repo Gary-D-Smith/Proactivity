@@ -32,6 +32,8 @@ final class Experience {
     var createdAt: Date
     var updatedAt: Date
 
+    var colorHex: String?
+    
     // Designated initializer accepting raw Data
     init(
         experience_ID: UUID = UUID(),
@@ -44,6 +46,7 @@ final class Experience {
         outputSpecsJSON: Data,
         exampleJSON: Data,
         category: String? = nil,
+        colorHex: String? = "#FF8F1F", // Default to orange if none specified
         createdAt: Date = .now,
         updatedAt: Date = .now
     ) {
@@ -57,6 +60,7 @@ final class Experience {
         self.outputSpecsJSON = outputSpecsJSON
         self.exampleJSON = exampleJSON
         self.category = category
+        self.colorHex = colorHex
         self.createdAt = createdAt
         self.updatedAt = updatedAt
     }

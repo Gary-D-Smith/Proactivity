@@ -31,6 +31,18 @@ const OUTPUT_TOOL = {
         type: "string",
         description: "Your response text. May use **bold** and *italic* markdown.",
       },
+      sources: {
+        type: "array",
+        description: "List of web sources used. Only include when web search was used.",
+        items: {
+          type: "object",
+          properties: {
+            title: { type: "string", description: "Page title" },
+            url: { type: "string", description: "Full URL" },
+          },
+          required: ["title", "url"],
+        },
+      },
     },
     required: ["emoji", "message"],
   },
@@ -59,6 +71,18 @@ const MAP_OUTPUT_TOOL = {
         type: "string",
         description: "The full, searchable name of the specific place or landmark — e.g. 'Grounds For Sculpture, Hamilton, NJ'. Be specific enough that it can be found via a map search.",
       },
+      sources: {
+        type: "array",
+        description: "List of web sources cited in the message. Only include when web search was used.",
+        items: {
+          type: "object",
+          properties: {
+            title: { type: "string", description: "Page title" },
+            url: { type: "string", description: "Full URL" },
+          },
+          required: ["title", "url"],
+        },
+      },
     },
     required: ["emoji", "message", "tagline", "placeName"],
   },
@@ -82,6 +106,18 @@ const PHOTO_OUTPUT_TOOL = {
       imageQuery: {
         type: "string",
         description: "A short, specific search query (3-6 words) to find a relevant image — e.g. 'Grounds for Sculpture Hamilton NJ' or 'street art Melbourne laneway'. Be specific enough to return a meaningful photo.",
+      },
+      sources: {
+        type: "array",
+        description: "List of web sources cited in the message. Only include when web search was used.",
+        items: {
+          type: "object",
+          properties: {
+            title: { type: "string", description: "Page title" },
+            url: { type: "string", description: "Full URL" },
+          },
+          required: ["title", "url"],
+        },
       },
     },
     required: ["emoji", "message", "imageQuery"],
@@ -166,9 +202,14 @@ export class AnthropicService {
           : { type: "tool", name: "format_response" },
       };
       const lengthInstruction = getLengthInstruction(options?.outputLength);
-      const systemPrompt = options?.systemPrompt
-        ? `${options.systemPrompt}\n\n${lengthInstruction}`
-        : lengthInstruction;
+      const webSearchInstruction = options?.needsWebSearch
+        ? "After searching, populate the sources array in format_response with the title and URL of each source you used. Use the actual article title as the source title — not the domain name."
+        : "";
+      const systemPrompt = [
+        options?.systemPrompt,
+        webSearchInstruction,
+        lengthInstruction,
+      ].filter(Boolean).join("\n\n");
       requestBody.system = systemPrompt;
 
       const response = await fetch(ANTHROPIC_API_URL, {
@@ -184,11 +225,14 @@ export class AnthropicService {
 
       const data = (await response.json()) as AnthropicResponse;
 
+      console.log(`[Anthropic] iteration=${i} stop_reason=${data.stop_reason} blocks=${JSON.stringify(data.content.map(b => ({ type: b.type, name: b.name })))}`);
+
       // Check if Claude called format_response — we're done
       const formatCall = data.content.find(
         (block) => block.type === "tool_use" && block.name === "format_response"
       );
       if (formatCall?.input) {
+        console.log(`[Anthropic] format_response input keys: ${Object.keys(formatCall.input).join(", ")}`);
         return JSON.stringify(formatCall.input);
       }
 
@@ -197,27 +241,17 @@ export class AnthropicService {
         (block) => block.type === "tool_use" && block.name === "web_search"
       );
       if (searchCall) {
-        // Anthropic's server-side web_search returns results in tool_result blocks
-        // within the same response. Pass them back as the assistant turn + tool results.
+        console.log(`[Anthropic] web_search called, query=${JSON.stringify((searchCall as Record<string, unknown>).input)}`);
+        // Anthropic's server-side web_search embeds the tool_result blocks directly
+        // in data.content alongside the tool_use. Pass the whole thing back as the
+        // assistant turn — no separate user tool_result needed.
         messages.push({ role: "assistant", content: data.content });
-
-        // Build tool_result blocks for every tool_use in this turn
-        const toolResults = data.content
-          .filter((block) => block.type === "tool_use")
-          .map((block) => ({
-            type: "tool_result",
-            tool_use_id: block.id,
-            // Results are already embedded by Anthropic — pass empty string
-            // so the model can continue. The actual search content was returned
-            // in the tool_result content blocks within data.content.
-            content: block.output ?? "",
-          }));
-        messages.push({ role: "user", content: toolResults });
         continue;
       }
 
       // Fallback: text response (shouldn't happen with tool_choice)
       const textBlock = data.content.find((block) => block.type === "text");
+      console.log(`[Anthropic] no tool call found, text fallback=${!!textBlock?.text}`);
       if (textBlock?.text) {
         return textBlock.text;
       }

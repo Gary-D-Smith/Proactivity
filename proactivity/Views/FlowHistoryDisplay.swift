@@ -242,21 +242,47 @@ struct FlowHistoryCard: View {
     var body: some View {
         ZStack(alignment: .topLeading) {
             RoundedRectangle(cornerRadius: 20, style: .continuous)
-                .fill(Color(hex: "373737"))
+                .fill(Color.clear)
 
-            // Content — indented to leave room for the chevron on the right
+            // Colored gradient border
+            RoundedRectangle(cornerRadius: 20, style: .continuous)
+                .stroke(
+                    LinearGradient(
+                        stops: [
+                            .init(color: Color(hex: experience?.colorHex ?? "#444444").opacity(0.8), location: 0.0),
+                            .init(color: Color(hex: experience?.colorHex ?? "#444444").opacity(0.3), location: 0.2),
+                            .init(color: .clear, location: 0.5)
+                        ],
+                        startPoint: .topLeading,
+                        endPoint: UnitPoint(x: 0.8, y: 0.8)
+                    ),
+                    lineWidth: 1.0
+                )
+
+            // Content
             VStack(alignment: .leading, spacing: 0) {
-                // Time row
-                Text(relativeTime)
-                    .font(.custom("Lexend-Regular", size: 11))
-                    .foregroundStyle(Color(hex: "6d6d6d"))
-                    .frame(maxWidth: .infinity, alignment: .trailing)
-                    .padding(.leading, 20)
-                    .padding(.trailing, 36)
-                    .padding(.top, 12)
-                    .padding(.bottom, 8)
+                // Header row: Emoji + Title (if available) + Relative Time
+                HStack(alignment: .firstTextBaseline, spacing: 6) {
+                    if let exp = experience {
+                        Text(exp.img.isEmpty ? "" : exp.img)
+                            .font(.system(size: 14))
+                        Text(exp.title.uppercased())
+                            .font(.custom("Lexend-Regular", size: 10).weight(.semibold))
+                            .foregroundStyle(Color(hex: exp.colorHex ?? "#6d6d6d").opacity(0.8))
+                            .tracking(1.5)
+                    }
 
-                // Image preview for photo/map outputs
+                    Spacer()
+
+                    Text(relativeTime)
+                        .font(.custom("Platypi-LightItalic", size: 11))
+                        .foregroundStyle(Color(hex: "6d6d6d"))
+                }
+                .padding(.horizontal, 20)
+                .padding(.top, 18)
+                .padding(.bottom, 12)
+
+                // Image preview if any
                 if let img = previewImage {
                     Image(uiImage: img)
                         .resizable()
@@ -265,8 +291,7 @@ struct FlowHistoryCard: View {
                         .frame(height: 120)
                         .clipped()
                         .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
-                        .padding(.leading, 20)
-                        .padding(.trailing, 36)
+                        .padding(.horizontal, 16)
                         .padding(.bottom, 10)
                 }
 
@@ -277,30 +302,11 @@ struct FlowHistoryCard: View {
                     .lineSpacing(4)
                     .lineLimit(3)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(.leading, 20)
-                    .padding(.trailing, 36)
-                    .padding(.bottom, 18)
+                    .padding(.horizontal, 20)
+                    .padding(.bottom, 20)
             }
-
-            // Right chevron — centered across the full card height
-            Image(systemName: "chevron.right")
-                .font(.system(size: 20, weight: .medium))
-                .foregroundStyle(Color.white.opacity(0.35))
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .trailing)
-                .padding(.trailing, 16)
         }
-        // Tab label chip — top left, same style as ExperienceDetailSheet
-        .overlay(alignment: .topLeading) {
-            Text(chipLabel)
-                .font(.custom("Lexend-Regular", size: 13))
-                .foregroundStyle(.white)
-                .lineLimit(1)
-                .padding(.horizontal, 8)
-                .padding(.vertical, 5)
-                .background(Color(hex: "444444"), in: RoundedRectangle(cornerRadius: 5))
-                .offset(x: 16, y: -8)
-        }
-        .padding(.top, 14)
+        .padding(.top, 10)
         .contentShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
     }
 }
@@ -311,17 +317,41 @@ struct FlowHistorySkeleton: View {
     var experience: Experience? = nil
     @State private var opacity: Double = 0.15
 
-    private var chipLabel: String? {
-        guard let exp = experience else { return nil }
-        return exp.img.isEmpty ? exp.title : "\(exp.img) \(exp.title)"
-    }
-
     var body: some View {
         ZStack(alignment: .topLeading) {
             RoundedRectangle(cornerRadius: 20, style: .continuous)
-                .fill(Color(hex: "373737"))
+                .fill(Color.clear)
+            
+            // Faint gradient border
+            RoundedRectangle(cornerRadius: 20, style: .continuous)
+                .stroke(
+                    LinearGradient(
+                        stops: [
+                            .init(color: Color(hex: experience?.colorHex ?? "#d9d9d9").opacity(0.65), location: 0.0),
+                            .init(color: Color(hex: experience?.colorHex ?? "#d9d9d9").opacity(0.2), location: 0.2),
+                            .init(color: .clear, location: 0.5)
+                        ],
+                        startPoint: .topLeading,
+                        endPoint: UnitPoint(x: 0.8, y: 0.8)
+                    ),
+                    lineWidth: 1.0
+                )
 
             VStack(alignment: .leading, spacing: 10) {
+                // Header line: Title skeleton + Time skeleton
+                HStack {
+                    RoundedRectangle(cornerRadius: 4)
+                        .fill(Color(hex: "d9d9d9").opacity(opacity * 2))
+                        .frame(width: 100, height: 14)
+                    Spacer()
+                    RoundedRectangle(cornerRadius: 4)
+                        .fill(Color(hex: "d9d9d9").opacity(opacity))
+                        .frame(width: 80, height: 12)
+                }
+                .padding(.horizontal, 20)
+                .padding(.top, 18)
+                .padding(.bottom, 12)
+
                 // 3 Body lines
                 ForEach(0..<3, id: \.self) { _ in
                     RoundedRectangle(cornerRadius: 5)
@@ -329,29 +359,11 @@ struct FlowHistorySkeleton: View {
                         .frame(maxWidth: .infinity)
                         .frame(height: 16)
                 }
+                .padding(.horizontal, 20)
             }
-            .padding(.horizontal, 20)
-            .padding(.top, 32)
             .padding(.bottom, 20)
         }
-        .overlay(alignment: .topLeading) {
-            if let label = chipLabel {
-                Text(label)
-                    .font(.custom("Lexend-Regular", size: 13))
-                    .foregroundStyle(.white)
-                    .lineLimit(1)
-                    .padding(.horizontal, 8)
-                    .padding(.vertical, 5)
-                    .background(Color(hex: "444444"), in: RoundedRectangle(cornerRadius: 5))
-                    .offset(x: 16, y: -8)
-            } else {
-                RoundedRectangle(cornerRadius: 5)
-                    .fill(Color(hex: "444444").opacity(opacity * 2))
-                    .frame(width: 110, height: 26)
-                    .offset(x: 16, y: -8)
-            }
-        }
-        .padding(.top, 14)
+        .padding(.top, 10)
         .onAppear {
             withAnimation(.easeInOut(duration: 1.2).repeatForever(autoreverses: true)) {
                 opacity = 0.35

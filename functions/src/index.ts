@@ -558,6 +558,57 @@ export const scheduleExperienceTrigger = onCall<{
 });
 
 /**
+ * Callable function - Refresh the image for an experience result
+ * Called from iOS when a cached image download fails (e.g. expired by Storage lifecycle)
+ */
+export const refreshExperienceImage = onCall<{
+  userId: string;
+  experienceId: string;
+}>({ secrets: [unsplashKey, placesApiKey] }, async (request) => {
+  const { userId, experienceId } = request.data;
+  if (!userId || !experienceId) {
+    throw new HttpsError("invalid-argument", "userId and experienceId are required");
+  }
+
+  const resultRef = db
+    .collection("userResults")
+    .doc(userId)
+    .collection("latest")
+    .doc(experienceId);
+
+  const doc = await resultRef.get();
+  if (!doc.exists) throw new HttpsError("not-found", "Result not found");
+
+  const data = doc.data() as { result?: string };
+  if (!data.result) throw new HttpsError("failed-precondition", "No result to refresh image for");
+
+  let parsed: Record<string, unknown>;
+  try {
+    parsed = JSON.parse(data.result) as Record<string, unknown>;
+  } catch {
+    throw new HttpsError("failed-precondition", "Result is not valid JSON");
+  }
+
+  let newImagePath: string | null = null;
+  const updatedResult: Record<string, unknown> = { ...parsed };
+
+  if (typeof parsed.placeName === "string" && parsed.placeName) {
+    newImagePath = await searchImage(parsed.placeName, userId);
+    if (newImagePath) updatedResult.placePhotoUrl = newImagePath;
+  } else if (typeof parsed.imageQuery === "string" && parsed.imageQuery) {
+    newImagePath = await searchImage(parsed.imageQuery, userId);
+    if (newImagePath) updatedResult.imageUrl = newImagePath;
+  }
+
+  if (newImagePath) {
+    await resultRef.set({ result: JSON.stringify(updatedResult) }, { merge: true });
+    console.log(`[RefreshImage] New image for ${experienceId}: ${newImagePath}`);
+  }
+
+  return { success: !!newImagePath, imagePath: newImagePath ?? null };
+});
+
+/**
  * Callable function - Cancel a scheduled experience trigger
  * Called from iOS when user disables an experience
  */
