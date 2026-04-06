@@ -132,5 +132,6 @@ struct proactivityWidget: Widget {
         .configurationDisplayName("Experience")
         .description("Shows the latest result from a selected experience.")
         .supportedFamilies([.systemSmall, .systemMedium, .systemLarge])
+        .contentMarginsDisabled()
     }
 }
