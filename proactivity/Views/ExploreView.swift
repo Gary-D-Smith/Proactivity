@@ -194,15 +194,19 @@ struct ExploreView: View {
                     let filtered = experiences.filter { $0.category == section.key }
                     if !filtered.isEmpty {
                         // Section header
-                        HStack(spacing: 8) {
-                            Text(section.emoji)
-                                .font(.system(size: 18))
+                        HStack(spacing: 10) {
+                            Rectangle()
+                                .fill(Color(hex: colorForCategory(section.key)).opacity(0.5))
+                                .frame(height: 1)
                             Text(section.label.uppercased())
                                 .font(.custom("Lexend-Regular", size: 12).weight(.semibold))
                                 .foregroundStyle(Color(hex: colorForCategory(section.key)))
                                 .tracking(2)
+                                .fixedSize()
+                            Rectangle()
+                                .fill(Color(hex: colorForCategory(section.key)).opacity(0.5))
+                                .frame(height: 1)
                         }
-                        .frame(maxWidth: .infinity, alignment: .leading)
                         .padding(.horizontal, 34)
                         .padding(.top, 28)
                         .padding(.bottom, 4)
