@@ -38,6 +38,22 @@ struct MapPinWidgetView: View {
             let hPad = 3 * s
 
             VStack(spacing: 0) {
+                // ── Place name chip ────────────────────────────────────────
+                if !placeName.isEmpty {
+                    HStack {
+                        Text(placeName)
+                            .font(.custom("Platypi-LightItalic", size: 9 * s))
+                            .foregroundStyle(.black)
+                            .lineLimit(1)
+                            .padding(.horizontal, 6 * s)
+                            .padding(.vertical, 3 * s)
+                            .background(Color.white.opacity(0.88), in: RoundedRectangle(cornerRadius: 4 * s, style: .continuous))
+                        Spacer()
+                    }
+                    .padding(.horizontal, hPad + 2 * s)
+                    .padding(.bottom, 3 * s)
+                }
+
                 // ── Map image ──────────────────────────────────────────────
                 ZStack {
                     if let img = mapImage {
@@ -53,26 +69,6 @@ struct MapPinWidgetView: View {
                             Image(systemName: "map")
                                 .font(.system(size: 28 * s, weight: .light))
                                 .foregroundStyle(Color(white: 0.55))
-                        }
-                        .frame(width: geo.size.width - hPad * 2, height: mapH)
-                    }
-
-                    // Place name chip — anchored to bottom-left of map
-                    if !placeName.isEmpty {
-                        VStack {
-                            Spacer()
-                            HStack {
-                                Text(placeName)
-                                    .font(.custom("Platypi-LightItalic", size: 9 * s))
-                                    .foregroundStyle(.black)
-                                    .lineLimit(1)
-                                    .padding(.horizontal, 6 * s)
-                                    .padding(.vertical, 3 * s)
-                                    .background(Color.white.opacity(0.88), in: RoundedRectangle(cornerRadius: 4 * s, style: .continuous))
-                                    .padding(.leading, 5 * s)
-                                    .padding(.bottom, 5 * s)
-                                Spacer()
-                            }
                         }
                         .frame(width: geo.size.width - hPad * 2, height: mapH)
                     }

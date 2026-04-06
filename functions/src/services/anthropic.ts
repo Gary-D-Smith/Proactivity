@@ -71,6 +71,10 @@ const MAP_OUTPUT_TOOL = {
         type: "string",
         description: "The full, searchable name of the specific place or landmark — e.g. 'Grounds For Sculpture, Hamilton, NJ'. Be specific enough that it can be found via a map search.",
       },
+      shortName: {
+        type: "string",
+        description: "A short display name for the place — just the venue or landmark name, no address or city. E.g. 'Grounds For Sculpture'.",
+      },
       sources: {
         type: "array",
         description: "List of web sources cited in the message. Only include when web search was used.",
@@ -84,7 +88,7 @@ const MAP_OUTPUT_TOOL = {
         },
       },
     },
-    required: ["emoji", "message", "tagline", "placeName"],
+    required: ["emoji", "message", "tagline", "placeName", "shortName"],
   },
 };
 

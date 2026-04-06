@@ -141,7 +141,7 @@ class FlowHistoryService {
                 widgetType: "map",
                 mapLatitude: mapOut.latitude,
                 mapLongitude: mapOut.longitude,
-                mapPlaceName: mapOut.placeName,
+                mapPlaceName: mapOut.displayName,
                 // Widget/card always shows the Apple Maps snapshot
                 imageCacheFilename: mapOut.mapSnapshotFilename
             )
@@ -212,7 +212,7 @@ class FlowHistoryService {
         let coord = CLLocationCoordinate2D(latitude: latitude, longitude: longitude)
 
         let options = MKMapSnapshotter.Options()
-        options.region = MKCoordinateRegion(center: coord, latitudinalMeters: 500, longitudinalMeters: 500)
+        options.region = MKCoordinateRegion(center: coord, latitudinalMeters: 250, longitudinalMeters: 250)
         options.size = CGSize(width: 600, height: 300)
         options.scale = 2
         options.showsBuildings = true
@@ -225,11 +225,9 @@ class FlowHistoryService {
                 let renderer = UIGraphicsImageRenderer(size: snapshot.image.size)
                 let image = renderer.image { _ in
                     snapshot.image.draw(at: .zero)
-                    let pin = UIImage(systemName: "mappin.circle.fill")?
-                        .withTintColor(.systemRed, renderingMode: .alwaysOriginal)
-                        .withConfiguration(UIImage.SymbolConfiguration(pointSize: 32, weight: .bold))
+                    let pin = UIImage(named: "MapPin")
                     let pt = snapshot.point(for: coord)
-                    let pinSize: CGFloat = 36
+                    let pinSize: CGFloat = 48
                     pin?.draw(in: CGRect(x: pt.x - pinSize / 2, y: pt.y - pinSize, width: pinSize, height: pinSize))
                 }
 

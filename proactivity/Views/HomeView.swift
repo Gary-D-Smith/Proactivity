@@ -451,27 +451,35 @@ struct HomeView: View {
     }
 
     private func triggerFadeIn(for experienceID: UUID) {
-        // Fallback or early return: if we already triggered fade for this ID, skip to avoid double animate
+        // Fallback or early return: if we already triggered fade for this ID, skip
         guard fadingInCards[experienceID] == nil else { return }
         
         // Grab the most recent flow history for this experience ID
-        // (because it could be newly inserted or updated)
         guard let history = userFlowHistory.first(where: { $0.experienceID == experienceID }) else {
-            // Unlikely: no history found at all, just clear the loading slot
-            if let idx = loadingSlotIDs.firstIndex(of: experienceID) {
-                loadingSlotIDs.remove(at: idx)
+            // No history found at all, just clear the loading slot if it's no longer processing
+            if !processingExperienceIDs.contains(experienceID) {
+                if let idx = loadingSlotIDs.firstIndex(of: experienceID) {
+                    loadingSlotIDs.remove(at: idx)
+                }
             }
             return
         }
+
+        // Only trigger the cross-fade if this history record is "fresh" (e.g. within last 60 seconds).
+        // If it's old, the user hasn't received the new result yet, so we keep the skeleton.
+        let isFresh = abs(history.timeRun.timeIntervalSinceNow) < 60
+        guard isFresh else { return }
 
         fadingInCards[experienceID] = history
         
         // Remove from slot list after user has a moment to see the card
         Task { @MainActor in
-            try? await Task.sleep(nanoseconds: 1_500_000_000)
+            try? await Task.sleep(nanoseconds: 1_800_000_000)
             // Cleanup state
             if let idx = loadingSlotIDs.firstIndex(of: experienceID) {
-                loadingSlotIDs.remove(at: idx)
+                withAnimation {
+                    _ = loadingSlotIDs.remove(at: idx)
+                }
             }
             fadingInCards[experienceID] = nil
         }

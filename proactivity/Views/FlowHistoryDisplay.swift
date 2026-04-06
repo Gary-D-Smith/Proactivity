@@ -51,12 +51,15 @@ struct MapOutput: Codable {
     let message: String
     let tagline: String?
     let placeName: String
+    let shortName: String?
     let latitude: Double?             // resolved via MKLocalSearch after save
     let longitude: Double?
     let mapSnapshotFilename: String?  // cached Apple Maps snapshot in App Group
     let placePhotoUrl: String?        // Google Places photo URL (from server)
     let placePhotoFilename: String?   // cached Google Places photo in App Group
     let sources: [BasicOutput.Source]?
+
+    var displayName: String { shortName ?? placeName }
 
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -65,6 +68,7 @@ struct MapOutput: Codable {
         message             = try c.decode(String.self, forKey: .message)
         tagline             = try? c.decode(String.self, forKey: .tagline)
         placeName           = try c.decode(String.self, forKey: .placeName)
+        shortName           = try? c.decode(String.self, forKey: .shortName)
         latitude            = try? c.decode(Double.self, forKey: .latitude)
         longitude           = try? c.decode(Double.self, forKey: .longitude)
         mapSnapshotFilename = try? c.decode(String.self, forKey: .mapSnapshotFilename)
@@ -74,7 +78,7 @@ struct MapOutput: Codable {
     }
 
     init(style: String = "map", emoji: String? = nil, message: String, tagline: String? = nil,
-         placeName: String, latitude: Double? = nil, longitude: Double? = nil,
+         placeName: String, shortName: String? = nil, latitude: Double? = nil, longitude: Double? = nil,
          mapSnapshotFilename: String? = nil, placePhotoUrl: String? = nil,
          placePhotoFilename: String? = nil, sources: [BasicOutput.Source]? = nil) {
         self.style               = style
@@ -82,6 +86,7 @@ struct MapOutput: Codable {
         self.message             = message
         self.tagline             = tagline
         self.placeName           = placeName
+        self.shortName           = shortName
         self.latitude            = latitude
         self.longitude           = longitude
         self.mapSnapshotFilename = mapSnapshotFilename
@@ -92,21 +97,21 @@ struct MapOutput: Codable {
 
     func withCoordinates(latitude: Double, longitude: Double) -> MapOutput {
         MapOutput(style: style, emoji: emoji, message: message, tagline: tagline,
-                  placeName: placeName, latitude: latitude, longitude: longitude,
+                  placeName: placeName, shortName: shortName, latitude: latitude, longitude: longitude,
                   mapSnapshotFilename: mapSnapshotFilename, placePhotoUrl: placePhotoUrl,
                   placePhotoFilename: placePhotoFilename, sources: sources)
     }
 
     func withSnapshot(_ filename: String) -> MapOutput {
         MapOutput(style: style, emoji: emoji, message: message, tagline: tagline,
-                  placeName: placeName, latitude: latitude, longitude: longitude,
+                  placeName: placeName, shortName: shortName, latitude: latitude, longitude: longitude,
                   mapSnapshotFilename: filename, placePhotoUrl: placePhotoUrl,
                   placePhotoFilename: placePhotoFilename, sources: sources)
     }
 
     func withPlacePhoto(_ filename: String) -> MapOutput {
         MapOutput(style: style, emoji: emoji, message: message, tagline: tagline,
-                  placeName: placeName, latitude: latitude, longitude: longitude,
+                  placeName: placeName, shortName: shortName, latitude: latitude, longitude: longitude,
                   mapSnapshotFilename: mapSnapshotFilename, placePhotoUrl: placePhotoUrl,
                   placePhotoFilename: filename, sources: sources)
     }
@@ -242,7 +247,16 @@ struct FlowHistoryCard: View {
     var body: some View {
         ZStack(alignment: .topLeading) {
             RoundedRectangle(cornerRadius: 20, style: .continuous)
-                .fill(Color.clear)
+                .fill(
+                    LinearGradient(
+                        stops: [
+                            .init(color: .clear, location: 0.75),
+                            .init(color: Color(white: 0.3).opacity(0.18), location: 1.0)
+                        ],
+                        startPoint: .top,
+                        endPoint: .bottom
+                    )
+                )
 
             // Colored gradient border
             RoundedRectangle(cornerRadius: 20, style: .continuous)
@@ -261,8 +275,43 @@ struct FlowHistoryCard: View {
 
             // Content
             VStack(alignment: .leading, spacing: 0) {
-                // Header row: Emoji + Title (if available) + Relative Time
-                HStack(alignment: .firstTextBaseline, spacing: 6) {
+                // Image preview if any
+                if let img = previewImage {
+                    Image(uiImage: img)
+                        .resizable()
+                        .scaledToFill()
+                        .frame(maxWidth: .infinity)
+                        .frame(height: 120)
+                        .clipped()
+                        .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                        .padding(.horizontal, 16)
+                        .padding(.top, 16)
+                        .padding(.bottom, 10)
+                }
+
+                // Place name for map results
+                if let mapOut = try? flowHistory.getOutputAsJSON(MapOutput.self), !mapOut.placeName.isEmpty {
+                    Text(mapOut.displayName)
+                        .font(.custom("Platypi", size: 13).italic().weight(.medium))
+                        .foregroundStyle(Color(white: 0.6))
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(.horizontal, 20)
+                        .padding(.bottom, 6)
+                }
+
+                // Output text — truncated to 3 lines
+                Text(outputMessage)
+                    .font(.custom("Lexend-Regular", size: 14))
+                    .foregroundStyle(.white)
+                    .lineSpacing(4)
+                    .lineLimit(3)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.horizontal, 20)
+                    .padding(.top, (previewImage == nil && (try? flowHistory.getOutputAsJSON(MapOutput.self)) == nil) ? 22 : 0)
+                    .padding(.bottom, 20)
+                
+                // Footer
+                HStack(alignment: .center, spacing: 6) {
                     if let exp = experience {
                         Text(exp.img.isEmpty ? "" : exp.img)
                             .font(.system(size: 14))
@@ -275,35 +324,11 @@ struct FlowHistoryCard: View {
                     Spacer()
 
                     Text(relativeTime)
-                        .font(.custom("Platypi-LightItalic", size: 11))
+                        .font(.custom("Platypi", size: 11).italic().weight(.light))
                         .foregroundStyle(Color(hex: "6d6d6d"))
                 }
                 .padding(.horizontal, 20)
-                .padding(.top, 18)
-                .padding(.bottom, 12)
-
-                // Image preview if any
-                if let img = previewImage {
-                    Image(uiImage: img)
-                        .resizable()
-                        .scaledToFill()
-                        .frame(maxWidth: .infinity)
-                        .frame(height: 120)
-                        .clipped()
-                        .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
-                        .padding(.horizontal, 16)
-                        .padding(.bottom, 10)
-                }
-
-                // Output text — truncated to 3 lines
-                Text(outputMessage)
-                    .font(.custom("Lexend-Regular", size: 14))
-                    .foregroundStyle(.white)
-                    .lineSpacing(4)
-                    .lineLimit(3)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(.horizontal, 20)
-                    .padding(.bottom, 20)
+                .padding(.bottom, 18)
             }
         }
         .padding(.top, 10)
@@ -320,7 +345,16 @@ struct FlowHistorySkeleton: View {
     var body: some View {
         ZStack(alignment: .topLeading) {
             RoundedRectangle(cornerRadius: 20, style: .continuous)
-                .fill(Color.clear)
+                .fill(
+                    LinearGradient(
+                        stops: [
+                            .init(color: .clear, location: 0.75),
+                            .init(color: Color(white: 0.3).opacity(0.15), location: 1.0)
+                        ],
+                        startPoint: .top,
+                        endPoint: .bottom
+                    )
+                )
             
             // Faint gradient border
             RoundedRectangle(cornerRadius: 20, style: .continuous)
@@ -337,31 +371,59 @@ struct FlowHistorySkeleton: View {
                     lineWidth: 1.0
                 )
 
-            VStack(alignment: .leading, spacing: 10) {
-                // Header line: Title skeleton + Time skeleton
-                HStack {
-                    RoundedRectangle(cornerRadius: 4)
-                        .fill(Color(hex: "d9d9d9").opacity(opacity * 2))
-                        .frame(width: 100, height: 14)
-                    Spacer()
-                    RoundedRectangle(cornerRadius: 4)
-                        .fill(Color(hex: "d9d9d9").opacity(opacity))
-                        .frame(width: 80, height: 12)
-                }
-                .padding(.horizontal, 20)
-                .padding(.top, 18)
-                .padding(.bottom, 12)
-
-                // 3 Body lines
-                ForEach(0..<3, id: \.self) { _ in
-                    RoundedRectangle(cornerRadius: 5)
+            VStack(alignment: .leading, spacing: 0) {
+                let visualCategories: Set<String> = ["touch_grass", "side_quest", "gym_rat"]
+                let likelyHasVisual = experience.map { visualCategories.contains($0.category ?? "") } ?? true
+                
+                // Image/Map Placeholder - only if likely to have one
+                if likelyHasVisual {
+                    RoundedRectangle(cornerRadius: 10, style: .continuous)
                         .fill(Color(hex: "d9d9d9").opacity(opacity))
                         .frame(maxWidth: .infinity)
-                        .frame(height: 16)
+                        .frame(height: 120)
+                        .padding(.horizontal, 16)
+                        .padding(.top, 16)
+                        .padding(.bottom, 12)
+                }
+
+                // 3 Body lines
+                VStack(spacing: 10) {
+                    ForEach(0..<3, id: \.self) { _ in
+                        RoundedRectangle(cornerRadius: 5)
+                            .fill(Color(hex: "d9d9d9").opacity(opacity))
+                            .frame(maxWidth: .infinity)
+                            .frame(height: 16)
+                    }
                 }
                 .padding(.horizontal, 20)
+                .padding(.top, likelyHasVisual ? 0 : 22)
+                .padding(.bottom, 20)
+
+                // Footer Placeholder
+                HStack(alignment: .center, spacing: 6) {
+                    if let exp = experience {
+                        Text(exp.img.isEmpty ? "" : exp.img)
+                            .font(.system(size: 14))
+                        Text(exp.title.uppercased())
+                            .font(.custom("Lexend-Regular", size: 10).weight(.semibold))
+                            .foregroundStyle(Color(hex: exp.colorHex ?? "#6d6d6d").opacity(0.8))
+                            .tracking(1.5)
+                    } else {
+                        RoundedRectangle(cornerRadius: 4)
+                            .fill(Color(hex: "d9d9d9").opacity(opacity * 2))
+                            .frame(width: 100, height: 14)
+                    }
+                    
+                    Spacer()
+                    
+                    // Always show "running..." or skeleton for age
+                    Text("Running...")
+                        .font(.custom("Platypi", size: 11).italic().weight(.light))
+                        .foregroundStyle(Color(hex: "6d6d6d").opacity(opacity * 3))
+                }
+                .padding(.horizontal, 20)
+                .padding(.bottom, 20)
             }
-            .padding(.bottom, 20)
         }
         .padding(.top, 10)
         .onAppear {

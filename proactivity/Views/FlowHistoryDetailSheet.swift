@@ -14,6 +14,12 @@ struct FlowHistoryDetailSheet: View {
     let experience: Experience?
 
     @State private var showCopied = false
+    @State private var selectedZoomImage: IdentifiableImage? = nil
+
+    struct IdentifiableImage: Identifiable {
+        let id = UUID()
+        let image: UIImage
+    }
 
     // MARK: - Computed
 
@@ -187,8 +193,16 @@ struct FlowHistoryDetailSheet: View {
                                 // Map preview — snapshot (with pin) + optional place photo below
                                 if case .map(let mapOut) = detectedOutput {
                                     VStack(spacing: 10) {
+                                        // Place name above map
+                                        Text(mapOut.displayName)
+                                            .font(.custom("Platypi", size: 16).italic().weight(.medium))
+                                            .foregroundStyle(.white)
+                                            .multilineTextAlignment(.center)
+                                            .frame(maxWidth: .infinity, alignment: .center)
+                                            .padding(.bottom, 2)
+
                                         // Map snapshot / live map / placeholder
-                                        ZStack(alignment: .bottomLeading) {
+                                        Group {
                                             if let uiImage = mapSnapshotImage {
                                                 Image(uiImage: uiImage)
                                                     .resizable()
@@ -217,19 +231,6 @@ struct FlowHistoryDetailSheet: View {
                                                             .foregroundStyle(Color(hex: "555555"))
                                                     }
                                             }
-
-                                            HStack(spacing: 5) {
-                                                Image(systemName: "map.fill")
-                                                    .font(.system(size: 10, weight: .medium))
-                                                Text(mapOut.placeName)
-                                                    .font(.custom("Lexend-Regular", size: 12).weight(.semibold))
-                                            }
-                                            .foregroundStyle(.white)
-                                            .padding(.horizontal, 10)
-                                            .padding(.vertical, 5)
-                                            .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 8))
-                                            .padding(.horizontal, 12)
-                                            .padding(.bottom, 10)
                                         }
                                         .contentShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
                                         .onTapGesture { openInMaps() }
@@ -242,7 +243,7 @@ struct FlowHistoryDetailSheet: View {
                                                 .frame(height: 200)
                                                 .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
                                                 .contentShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
-                                                .onTapGesture { openInMaps() }
+                                                .onTapGesture { selectedZoomImage = IdentifiableImage(image: placePhoto) }
                                         }
                                     }
                                     .padding(.horizontal, 22)
@@ -256,6 +257,8 @@ struct FlowHistoryDetailSheet: View {
                                         .scaledToFill()
                                         .frame(height: 200)
                                         .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                                        .contentShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                                        .onTapGesture { selectedZoomImage = IdentifiableImage(image: uiImage) }
                                         .padding(.horizontal, 22)
                                         .padding(.top, 20)
                                 }
@@ -381,6 +384,12 @@ struct FlowHistoryDetailSheet: View {
         .presentationBackground(Color.clear)
         .presentationDetents([.large])
         .presentationDragIndicator(.hidden)
+        .fullScreenCover(item: $selectedZoomImage) { item in
+            ZoomableImageOverlay(image: item.image) {
+                selectedZoomImage = nil
+            }
+            .presentationBackground(.clear)
+        }
     }
 
     // MARK: - Actions
@@ -428,4 +437,125 @@ private struct ClearHistorySheetBackground: UIViewRepresentable {
         return view
     }
     func updateUIView(_ uiView: UIView, context: Context) {}
+}
+
+// MARK: - Zoomable Image Overlay
+
+private struct ZoomableImageOverlay: View {
+    let image: UIImage
+    let onDismiss: () -> Void
+    
+    @State private var dragOffset: CGSize = .zero
+    @State private var bgOpacity: Double = 0.4
+
+    var body: some View {
+        ZStack {
+            Rectangle()
+                .fill(.ultraThinMaterial)
+                .ignoresSafeArea()
+            
+            Color.black
+                .opacity(bgOpacity)
+                .ignoresSafeArea()
+            
+            ZoomableScrollView {
+                Image(uiImage: image)
+                    .resizable()
+                    .aspectRatio(contentMode: .fit)
+            }
+            .offset(y: dragOffset.height)
+            .scaleEffect(1.0 - (abs(dragOffset.height) / 1000.0))
+            .ignoresSafeArea()
+            .gesture(
+                DragGesture()
+                    .onChanged { value in
+                        dragOffset = value.translation
+                        bgOpacity = max(0.1, 0.4 - (abs(value.translation.height) / 500.0))
+                    }
+                    .onEnded { value in
+                        if abs(value.translation.height) > 100 {
+                            withAnimation(.spring(response: 0.3, dampingFraction: 0.7)) {
+                                dragOffset.height = value.translation.height > 0 ? 1000 : -1000
+                                bgOpacity = 0
+                            }
+                            DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) {
+                                onDismiss()
+                            }
+                        } else {
+                            withAnimation(.spring(response: 0.3, dampingFraction: 0.7)) {
+                                dragOffset = .zero
+                                bgOpacity = 0.4
+                            }
+                        }
+                    }
+            )
+            
+            VStack {
+                HStack {
+                    Button(action: onDismiss) {
+                        Image(systemName: "xmark.circle.fill")
+                            .font(.system(size: 32))
+                            .foregroundStyle(.white.opacity(0.6))
+                    }
+                    .padding(20)
+                    .opacity(dragOffset == .zero ? 1 : 0)
+                    Spacer()
+                }
+                Spacer()
+            }
+        }
+    }
+}
+
+private struct ZoomableScrollView<Content: View>: UIViewRepresentable {
+    private var content: Content
+
+    init(@ViewBuilder content: () -> Content) {
+        self.content = content()
+    }
+
+    func makeUIView(context: Context) -> UIScrollView {
+        let scrollView = UIScrollView()
+        scrollView.delegate = context.coordinator
+        scrollView.maximumZoomScale = 5
+        scrollView.minimumZoomScale = 1
+        scrollView.bouncesZoom = true
+        scrollView.showsHorizontalScrollIndicator = false
+        scrollView.showsVerticalScrollIndicator = false
+        scrollView.clipsToBounds = false
+
+        let hostingController = UIHostingController(rootView: content)
+        hostingController.view.backgroundColor = .clear
+        hostingController.view.translatesAutoresizingMaskIntoConstraints = false
+        scrollView.addSubview(hostingController.view)
+
+        NSLayoutConstraint.activate([
+            hostingController.view.leadingAnchor.constraint(equalTo: scrollView.contentLayoutGuide.leadingAnchor),
+            hostingController.view.trailingAnchor.constraint(equalTo: scrollView.contentLayoutGuide.trailingAnchor),
+            hostingController.view.topAnchor.constraint(equalTo: scrollView.contentLayoutGuide.topAnchor),
+            hostingController.view.bottomAnchor.constraint(equalTo: scrollView.contentLayoutGuide.bottomAnchor),
+            hostingController.view.widthAnchor.constraint(equalTo: scrollView.frameLayoutGuide.widthAnchor),
+            hostingController.view.heightAnchor.constraint(equalTo: scrollView.frameLayoutGuide.heightAnchor)
+        ])
+
+        return scrollView
+    }
+
+    func updateUIView(_ uiView: UIScrollView, context: Context) {}
+
+    func makeCoordinator() -> Coordinator {
+        Coordinator(self)
+    }
+
+    class Coordinator: NSObject, UIScrollViewDelegate {
+        var parent: ZoomableScrollView
+
+        init(_ parent: ZoomableScrollView) {
+            self.parent = parent
+        }
+
+        func viewForZooming(in scrollView: UIScrollView) -> UIView? {
+            return scrollView.subviews.first
+        }
+    }
 }
