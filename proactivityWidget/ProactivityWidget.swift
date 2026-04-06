@@ -26,7 +26,9 @@ struct FlowHistoryTimelineProvider: AppIntentTimelineProvider {
                 mapLatitude: nil,
                 mapLongitude: nil,
                 mapPlaceName: nil,
-                imageCacheFilename: nil
+                imageCacheFilename: nil,
+                imageTitle: nil,
+                shortCaption: nil
             )
         )
     }

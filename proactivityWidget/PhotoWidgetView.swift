@@ -27,76 +27,149 @@ struct PhotoWidgetView: View {
         return img
     }
 
-    // Label shown in the chip — experienceTitle is always available
-    private var chipLabel: String { flowHistory.mapPlaceName ?? flowHistory.experienceTitle }
+    private var displayTitle: String {
+        if let t = flowHistory.imageTitle, !t.isEmpty { return t }
+        if let p = flowHistory.mapPlaceName, !p.isEmpty { return p }
+        return ""
+    }
+
+    private var displayCaption: String {
+        if let c = flowHistory.shortCaption, !c.isEmpty { return c }
+        let words = flowHistory.outputMessage
+            .replacingOccurrences(of: #"<[^>]+>"#, with: "", options: .regularExpression)
+            .split(separator: " ")
+        return words.prefix(6).joined(separator: " ") + (words.count > 6 ? "..." : "")
+    }
 
     var body: some View {
-        GeometryReader { geo in
-            let s = geo.size.width / 165.0  // scale factor
+        VStack(spacing: 0) {
+            switch family {
+            case .systemSmall:
+                smallLayout
+            case .systemMedium:
+                mediumLayout
+            case .systemLarge:
+                largeLayout
+            default:
+                smallLayout
+            }
+        }
+        .containerBackground(for: .widget) {
+            Color.white
+        }
+    }
 
-            ZStack(alignment: .topLeading) {
-
-                // Ghost card — back (right, rotated clockwise)
-                RoundedRectangle(cornerRadius: 10 * s, style: .continuous)
-                    .fill(Color(white: 0.9))
-                    .frame(width: 90.9 * s, height: 90.9 * s)
-                    .rotationEffect(.degrees(3.16))
-                    .position(x: 98.3 * s, y: 61.45 * s)
-
-                // Ghost card — middle (left, rotated counter-clockwise)
-                RoundedRectangle(cornerRadius: 10 * s, style: .continuous)
-                    .fill(Color(white: 0.9))
-                    .frame(width: 90.9 * s, height: 90.9 * s)
-                    .rotationEffect(.degrees(-2.45))
-                    .position(x: 62.07 * s, y: 61.65 * s)
-
-                // Main photo — front
-                ZStack {
-                    if let img = cachedImage {
-                        Image(uiImage: img)
-                            .resizable()
-                            .scaledToFill()
-                            .frame(width: 91 * s, height: 91 * s)
-                            .clipShape(RoundedRectangle(cornerRadius: 10 * s, style: .continuous))
-                    } else {
-                        // Placeholder when no image is cached
-                        RoundedRectangle(cornerRadius: 10 * s, style: .continuous)
-                            .fill(Color(white: 0.88))
-                            .frame(width: 91 * s, height: 91 * s)
-                        Text(flowHistory.experienceEmoji)
-                            .font(.system(size: 32 * s))
-                    }
+    private var smallLayout: some View {
+        VStack(spacing: 0) {
+            Spacer()
+            
+            ZStack(alignment: .bottom) {
+                photoImage
+                    .frame(width: 135, height: 95)
+                    .clipped()
+                
+                if !displayTitle.isEmpty {
+                    // Title chip
+                    Text(displayTitle)
+                        .font(.custom("Platypi", size: 10).italic().weight(.medium))
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 2)
+                        .background(Color(white: 0.94))
+                        .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
+                        .offset(y: 4)
                 }
-                .frame(width: 91 * s, height: 91 * s)
-                .overlay(
-                    RoundedRectangle(cornerRadius: 10 * s, style: .continuous)
-                        .strokeBorder(Color(white: 0.85), lineWidth: 5 * s)
-                )
-                .position(x: 82.5 * s, y: 61.5 * s)
+            }
+            
+            Spacer(minLength: 8)
+            
+            Text(displayCaption)
+                .font(.custom("Lexend-Bold", size: 13))
+                .foregroundStyle(.black)
+                .multilineTextAlignment(.center)
+                .lineLimit(2)
+                .padding(.horizontal, 10)
+            
+            Spacer()
+        }
+    }
 
-                // Name / label chip — overlaps bottom of photo
-                ZStack {
-                    RoundedRectangle(cornerRadius: 5 * s, style: .continuous)
-                        .fill(Color(white: 0.85))
-                    Text(chipLabel)
-                        .font(.custom("Lexend-Regular", size: 12 * s))
-                        .foregroundStyle(.black)
+    private var mediumLayout: some View {
+        HStack(spacing: 16) {
+            photoImage
+                .frame(width: 140, height: 100)
+                .clipped()
+                .padding(.leading, 18)
+            
+            VStack(alignment: .leading, spacing: 4) {
+                if !displayTitle.isEmpty {
+                    Text(displayTitle)
+                        .font(.custom("Platypi", size: 12).italic().weight(.medium))
+                        .foregroundStyle(Color(white: 0.5))
                         .lineLimit(1)
                 }
-                .frame(width: 81 * s, height: 16 * s)
-                .clipped()
-                .position(x: 83.5 * s, y: 109 * s)
-
-                // Message text
-                Text(flowHistory.outputMessage)
-                    .font(.custom("Lexend-Regular", size: 14 * s))
+                
+                Text(displayCaption)
+                    .font(.custom("Lexend-Bold", size: 16))
                     .foregroundStyle(.black)
-                    .multilineTextAlignment(.center)
-                    .lineLimit(3)
-                    .frame(width: 124 * s)
-                    .position(x: 83 * s, y: 138 * s)
+                    .multilineTextAlignment(.leading)
+                    .lineLimit(2)
+                    .fixedSize(horizontal: false, vertical: true)
             }
-            .frame(width: geo.size.width, height: geo.size.height)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.trailing, 12)
         }
+    }
+
+    private var largeLayout: some View {
+        VStack(spacing: 0) {
+            Spacer()
+            
+            ZStack(alignment: .bottom) {
+                photoImage
+                    .frame(width: 300, height: 210)
+                    .clipped()
+                
+                if !displayTitle.isEmpty {
+                    Text(displayTitle)
+                        .font(.custom("Platypi", size: 14).italic().weight(.medium))
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 4)
+                        .background(Color(white: 0.94))
+                        .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+                        .offset(y: 6)
+                }
+            }
+            
+            Spacer(minLength: 20)
+            
+            Text(displayCaption)
+                .font(.custom("Lexend-Bold", size: 24))
+                .foregroundStyle(.black)
+                .multilineTextAlignment(.center)
+                .lineLimit(3)
+                .padding(.horizontal, 24)
+            
+            Spacer()
+        }
+    }
+
+    private var photoImage: some View {
+        ZStack {
+            if let img = cachedImage {
+                Image(uiImage: img)
+                    .resizable()
+                    .aspectRatio(contentMode: .fill)
+            } else {
+                Color(white: 0.92)
+                Text(flowHistory.experienceEmoji)
+                    .font(.system(size: 40))
+            }
+        }
+        .clipShape(RoundedRectangle(cornerRadius: 15, style: .continuous))
+        .clipped()
+        .overlay(
+            RoundedRectangle(cornerRadius: 15, style: .continuous)
+                .strokeBorder(Color(white: 0.94), lineWidth: 5)
+        )
     }
 }

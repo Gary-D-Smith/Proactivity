@@ -72,7 +72,9 @@ class FlowHistoryService {
             mapLatitude: fields.mapLatitude,
             mapLongitude: fields.mapLongitude,
             mapPlaceName: fields.mapPlaceName,
-            imageCacheFilename: fields.imageCacheFilename
+            imageCacheFilename: fields.imageCacheFilename,
+            imageTitle: fields.imageTitle,
+            shortCaption: fields.shortCaption
         )
 
         WidgetDataService.shared.syncLatestFlowHistory(
@@ -87,7 +89,9 @@ class FlowHistoryService {
             mapLatitude: widgetData.mapLatitude,
             mapLongitude: widgetData.mapLongitude,
             mapPlaceName: widgetData.mapPlaceName,
-            imageCacheFilename: widgetData.imageCacheFilename
+            imageCacheFilename: widgetData.imageCacheFilename,
+            imageTitle: widgetData.imageTitle,
+            shortCaption: widgetData.shortCaption
         )
         WidgetDataService.shared.syncFlowHistoryForExperience(widgetData)
         WidgetCenter.shared.reloadTimelines(ofKind: "proactivityWidget")
@@ -114,7 +118,9 @@ class FlowHistoryService {
             mapLatitude: fields.mapLatitude,
             mapLongitude: fields.mapLongitude,
             mapPlaceName: fields.mapPlaceName,
-            imageCacheFilename: fields.imageCacheFilename
+            imageCacheFilename: fields.imageCacheFilename,
+            imageTitle: fields.imageTitle,
+            shortCaption: fields.shortCaption
         )
         WidgetDataService.shared.syncFlowHistoryForExperience(widgetData)
     }
@@ -129,6 +135,8 @@ class FlowHistoryService {
         var mapLongitude: Double?
         var mapPlaceName: String?
         var imageCacheFilename: String?
+        var imageTitle: String?
+        var shortCaption: String?
     }
 
     /// Detects the output type in `history.outputData` and extracts widget-relevant fields.
@@ -143,7 +151,9 @@ class FlowHistoryService {
                 mapLongitude: mapOut.longitude,
                 mapPlaceName: mapOut.displayName,
                 // Widget/card always shows the Apple Maps snapshot
-                imageCacheFilename: mapOut.mapSnapshotFilename
+                imageCacheFilename: mapOut.mapSnapshotFilename,
+                imageTitle: mapOut.imageTitle,
+                shortCaption: mapOut.shortCaption
             )
         }
         // Try PhotoOutput
@@ -155,7 +165,9 @@ class FlowHistoryService {
                 message: cleanMessage,
                 outputEmoji: photoOut.emoji,
                 widgetType: "photo",
-                imageCacheFilename: photoOut.imageCacheFilename
+                imageCacheFilename: photoOut.imageCacheFilename,
+                imageTitle: photoOut.imageTitle,
+                shortCaption: photoOut.shortCaption
             )
         }
         // Fall back to BasicOutput

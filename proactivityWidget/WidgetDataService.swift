@@ -31,6 +31,8 @@ struct FlowHistoryWidgetData: Codable {
     let mapPlaceName: String?
     // Photo widget fields
     let imageCacheFilename: String?  // Filename within App Group container
+    let imageTitle: String?          // name of place/app for widget
+    let shortCaption: String?        // max 6 words for widget
 }
 
 /// Service to sync flow history data to App Group UserDefaults for widget access
@@ -64,7 +66,9 @@ class WidgetDataService {
         mapLatitude: Double? = nil,
         mapLongitude: Double? = nil,
         mapPlaceName: String? = nil,
-        imageCacheFilename: String? = nil
+        imageCacheFilename: String? = nil,
+        imageTitle: String? = nil,
+        shortCaption: String? = nil
     ) {
         guard let sharedDefaults = sharedUserDefaults else { return }
 
@@ -80,7 +84,9 @@ class WidgetDataService {
             mapLatitude: mapLatitude,
             mapLongitude: mapLongitude,
             mapPlaceName: mapPlaceName,
-            imageCacheFilename: imageCacheFilename
+            imageCacheFilename: imageCacheFilename,
+            imageTitle: imageTitle,
+            shortCaption: shortCaption
         )
 
         encodeAndStore(widgetData, forKey: flowHistoryKey, in: sharedDefaults)

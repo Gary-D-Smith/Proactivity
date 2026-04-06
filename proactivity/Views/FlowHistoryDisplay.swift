@@ -57,6 +57,8 @@ struct MapOutput: Codable {
     let mapSnapshotFilename: String?  // cached Apple Maps snapshot in App Group
     let placePhotoUrl: String?        // Google Places photo URL (from server)
     let placePhotoFilename: String?   // cached Google Places photo in App Group
+    let imageTitle: String?          // name of place/app for widget
+    let shortCaption: String?        // max 6 words for widget
     let sources: [BasicOutput.Source]?
 
     var displayName: String { shortName ?? placeName }
@@ -74,13 +76,15 @@ struct MapOutput: Codable {
         mapSnapshotFilename = try? c.decode(String.self, forKey: .mapSnapshotFilename)
         placePhotoUrl       = try? c.decode(String.self, forKey: .placePhotoUrl)
         placePhotoFilename  = try? c.decode(String.self, forKey: .placePhotoFilename)
+        imageTitle          = try? c.decode(String.self, forKey: .imageTitle)
+        shortCaption        = try? c.decode(String.self, forKey: .shortCaption)
         sources             = try? c.decode([BasicOutput.Source].self, forKey: .sources)
     }
 
     init(style: String = "map", emoji: String? = nil, message: String, tagline: String? = nil,
          placeName: String, shortName: String? = nil, latitude: Double? = nil, longitude: Double? = nil,
          mapSnapshotFilename: String? = nil, placePhotoUrl: String? = nil,
-         placePhotoFilename: String? = nil, sources: [BasicOutput.Source]? = nil) {
+         placePhotoFilename: String? = nil, imageTitle: String? = nil, shortCaption: String? = nil, sources: [BasicOutput.Source]? = nil) {
         self.style               = style
         self.emoji               = emoji
         self.message             = message
@@ -92,6 +96,8 @@ struct MapOutput: Codable {
         self.mapSnapshotFilename = mapSnapshotFilename
         self.placePhotoUrl       = placePhotoUrl
         self.placePhotoFilename  = placePhotoFilename
+        self.imageTitle          = imageTitle
+        self.shortCaption        = shortCaption
         self.sources             = sources
     }
 
@@ -99,21 +105,21 @@ struct MapOutput: Codable {
         MapOutput(style: style, emoji: emoji, message: message, tagline: tagline,
                   placeName: placeName, shortName: shortName, latitude: latitude, longitude: longitude,
                   mapSnapshotFilename: mapSnapshotFilename, placePhotoUrl: placePhotoUrl,
-                  placePhotoFilename: placePhotoFilename, sources: sources)
+                  placePhotoFilename: placePhotoFilename, imageTitle: imageTitle, shortCaption: shortCaption, sources: sources)
     }
 
     func withSnapshot(_ filename: String) -> MapOutput {
         MapOutput(style: style, emoji: emoji, message: message, tagline: tagline,
                   placeName: placeName, shortName: shortName, latitude: latitude, longitude: longitude,
                   mapSnapshotFilename: filename, placePhotoUrl: placePhotoUrl,
-                  placePhotoFilename: placePhotoFilename, sources: sources)
+                  placePhotoFilename: placePhotoFilename, imageTitle: imageTitle, shortCaption: shortCaption, sources: sources)
     }
 
     func withPlacePhoto(_ filename: String) -> MapOutput {
         MapOutput(style: style, emoji: emoji, message: message, tagline: tagline,
                   placeName: placeName, shortName: shortName, latitude: latitude, longitude: longitude,
                   mapSnapshotFilename: mapSnapshotFilename, placePhotoUrl: placePhotoUrl,
-                  placePhotoFilename: filename, sources: sources)
+                  placePhotoFilename: filename, imageTitle: imageTitle, shortCaption: shortCaption, sources: sources)
     }
 }
 
@@ -124,6 +130,8 @@ struct PhotoOutput: Codable {
     let imageQuery: String?
     let imageUrl: String?
     let imageCacheFilename: String?
+    let imageTitle: String?          // name of place/app for widget
+    let shortCaption: String?        // max 6 words for widget
     let sources: [BasicOutput.Source]?
 
     init(from decoder: Decoder) throws {
@@ -134,24 +142,30 @@ struct PhotoOutput: Codable {
         imageQuery        = try? c.decode(String.self, forKey: .imageQuery)
         imageUrl          = try? c.decode(String.self, forKey: .imageUrl)
         imageCacheFilename = try? c.decode(String.self, forKey: .imageCacheFilename)
-        sources           = try? c.decode([BasicOutput.Source].self, forKey: .sources)
+        imageTitle         = try? c.decode(String.self, forKey: .imageTitle)
+        shortCaption       = try? c.decode(String.self, forKey: .shortCaption)
+        sources            = try? c.decode([BasicOutput.Source].self, forKey: .sources)
     }
 
     init(style: String = "photo", emoji: String? = nil, message: String,
-         imageQuery: String? = nil, imageUrl: String? = nil, imageCacheFilename: String? = nil, sources: [BasicOutput.Source]? = nil) {
+         imageQuery: String? = nil, imageUrl: String? = nil, imageCacheFilename: String? = nil,
+         imageTitle: String? = nil, shortCaption: String? = nil, sources: [BasicOutput.Source]? = nil) {
         self.style              = style
         self.emoji              = emoji
         self.message            = message
         self.imageQuery         = imageQuery
         self.imageUrl           = imageUrl
         self.imageCacheFilename = imageCacheFilename
+        self.imageTitle         = imageTitle
+        self.shortCaption       = shortCaption
         self.sources            = sources
     }
 
     /// Returns a copy with imageCacheFilename set
     func withCacheFilename(_ filename: String) -> PhotoOutput {
         PhotoOutput(style: style, emoji: emoji, message: message,
-                    imageQuery: imageQuery, imageUrl: imageUrl, imageCacheFilename: filename, sources: sources)
+                    imageQuery: imageQuery, imageUrl: imageUrl, imageCacheFilename: filename,
+                    imageTitle: imageTitle, shortCaption: shortCaption, sources: sources)
     }
 }
 

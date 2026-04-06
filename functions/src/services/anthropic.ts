@@ -75,6 +75,14 @@ const MAP_OUTPUT_TOOL = {
         type: "string",
         description: "A short display name for the place — just the venue or landmark name, no address or city. E.g. 'Grounds For Sculpture'.",
       },
+      imageTitle: {
+        type: "string",
+        description: "The name of the place for the widget header — max 3 words.",
+      },
+      shortCaption: {
+        type: "string",
+        description: "A punchy reason to visit — max 6 words. Shown on the widget.",
+      },
       sources: {
         type: "array",
         description: "List of web sources cited in the message. Only include when web search was used.",
@@ -88,7 +96,7 @@ const MAP_OUTPUT_TOOL = {
         },
       },
     },
-    required: ["emoji", "message", "tagline", "placeName", "shortName"],
+    required: ["emoji", "message", "tagline", "placeName", "shortName", "imageTitle", "shortCaption"],
   },
 };
 
@@ -111,6 +119,14 @@ const PHOTO_OUTPUT_TOOL = {
         type: "string",
         description: "A short, specific search query (3-6 words) to find a relevant image — e.g. 'Grounds for Sculpture Hamilton NJ' or 'street art Melbourne laneway'. Be specific enough to return a meaningful photo.",
       },
+      imageTitle: {
+        type: "string",
+        description: "The name of the place, app, or subject shown in the image — max 3 words. Shown as the widget title overlaid on the photo.",
+      },
+      shortCaption: {
+        type: "string",
+        description: "A punchy, relevant caption — max 6 words. Shown under the image title on the widget.",
+      },
       sources: {
         type: "array",
         description: "List of web sources cited in the message. Only include when web search was used.",
@@ -124,7 +140,7 @@ const PHOTO_OUTPUT_TOOL = {
         },
       },
     },
-    required: ["emoji", "message", "imageQuery"],
+    required: ["emoji", "message", "imageQuery", "imageTitle", "shortCaption"],
   },
 };
 
