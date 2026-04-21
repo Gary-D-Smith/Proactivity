@@ -214,9 +214,10 @@ struct proactivityApp: App {
             }
         }
         
-        // Refresh experiences after auth state change
+        // Refresh experiences and fetch results after auth state change
         Task {
             try? await firebaseService.fetchAndApplyExperiences()
+            try? await firebaseService.fetchLatestResults()
         }
     }
 }

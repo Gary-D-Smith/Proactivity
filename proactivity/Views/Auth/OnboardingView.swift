@@ -127,43 +127,44 @@ struct OnboardingView: View {
                         .underline()
                 }
             }
-            .padding(.bottom, 30)
+            .padding(.bottom, 50)
         }
     }
 
     // MARK: - Step 2: Welcome Text
     private var stepTwo: some View {
         VStack(spacing: 0) {
-            // Small Logo
+            Spacer().frame(height: 100)
+
             Image("logo-text")
                 .resizable()
                 .aspectRatio(contentMode: .fit)
-                .frame(width: 120, height: 22)
-                .opacity(0.35)
-                .padding(.top, 40)
+                .frame(width: 150, height: 28)
+                .opacity(0.4)
 
-            Spacer().frame(height: 140)
+            Spacer()
 
             VStack(spacing: 16) {
-                Text("Ready to")
-                    .font(.custom("Lexend-Regular", size: 24).weight(.medium))
-                    .italic()
-                    .foregroundStyle(Color(hex: "B1B1B1"))
+                    Text("Ready to")
+                        .font(.custom("Lexend-Regular", size: 24).weight(.medium))
+                        .italic()
+                        .foregroundStyle(Color(hex: "B1B1B1"))
 
-                VStack(spacing: -8) {
-                    Text("experience")
-                    Text("something")
-                }
-                .font(.custom("Platypi-LightItalic", size: 44))
-                .foregroundStyle(.white)
-                .multilineTextAlignment(.center)
-                .shadow(color: .black.opacity(0.25), radius: 4, x: 0, y: 4)
+                    VStack(spacing: -8) {
+                        Text("experience")
+                        Text("something")
+                    }
+                    .font(.custom("Platypi-LightItalic", size: 44))
+                    .foregroundStyle(.white)
+                    .multilineTextAlignment(.center)
+                    .shadow(color: .black.opacity(0.25), radius: 4, x: 0, y: 4)
 
-                Text("again?")
-                    .font(.custom("Lexend-Regular", size: 24).weight(.medium))
-                    .italic()
-                    .foregroundStyle(Color(hex: "B1B1B1"))
+                    Text("again?")
+                        .font(.custom("Lexend-Regular", size: 24).weight(.medium))
+                        .italic()
+                        .foregroundStyle(Color(hex: "B1B1B1"))
             }
+            .offset(y: -20)
 
             Spacer()
 

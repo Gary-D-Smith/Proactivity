@@ -34,9 +34,9 @@ struct PhoneEntryView: View {
             ZStack {
                 Color(hex: "131313").ignoresSafeArea()
                     .contentShape(Rectangle())
-                    .onTapGesture {
+                    .simultaneousGesture(TapGesture().onEnded {
                         hideKeyboard()
-                    }
+                    })
 
                 VStack(spacing: 0) {
                     // Editorial Logo at top
@@ -107,9 +107,6 @@ struct PhoneEntryView: View {
                     keyboardDoneButton
                 }
             }
-        }
-        .onAppear {
-            focusedField = .phone
         }
         .gesture(
             DragGesture()

@@ -30,13 +30,14 @@ struct AuthRootView: View {
                     .opacity(hasSeenOnboarding ? 0 : 1)
                     
                     // Login Flow
-                    PhoneEntryView(onBack: {
-                        withAnimation(.spring(response: 0.6, dampingFraction: 0.85)) {
-                            hasSeenOnboarding = false
-                        }
-                    })
-                    .offset(x: hasSeenOnboarding ? 0 : 500)
-                    .opacity(hasSeenOnboarding ? 1 : 0)
+                    if hasSeenOnboarding {
+                        PhoneEntryView(onBack: {
+                            withAnimation(.spring(response: 0.6, dampingFraction: 0.85)) {
+                                hasSeenOnboarding = false
+                            }
+                        })
+                        .transition(.move(edge: .trailing))
+                    }
                 }
                 .transition(.opacity)
                 .zIndex(0)

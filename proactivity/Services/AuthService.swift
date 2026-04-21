@@ -104,7 +104,10 @@ class AuthService {
             // Only set authenticated if it's an existing user with a complete profile.
             // New users must complete profile setup first.
             if !isNewUser {
-                self.isAuthenticated = true
+                try? await Task.sleep(nanoseconds: 800_000_000)
+                withAnimation(.spring(response: 0.8, dampingFraction: 0.85)) {
+                    self.isAuthenticated = true
+                }
             } else {
                 self.isAuthenticated = false
             }
