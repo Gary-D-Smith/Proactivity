@@ -67,7 +67,7 @@ struct MapPinWidgetView: View {
 
                 if !displayTitle.isEmpty {
                     Text(displayTitle)
-                        .font(.custom("Platypi", size: 10).italic().weight(.medium))
+                        .font(.custom("Platypi", size: 8).italic().weight(.medium))
                         .padding(.horizontal, 8)
                         .padding(.vertical, 3)
                         .background(Color(white: 0.94))
@@ -79,7 +79,7 @@ struct MapPinWidgetView: View {
             Spacer(minLength: 10)
 
             Text(displayCaption)
-                .font(.custom("Lexend-Bold", size: 11))
+                .font(.custom("Lexend-Bold", size: 9))
                 .foregroundStyle(.black)
                 .multilineTextAlignment(.center)
                 .lineLimit(3)
@@ -100,7 +100,7 @@ struct MapPinWidgetView: View {
 
                     if !displayTitle.isEmpty {
                         Text(displayTitle)
-                            .font(.custom("Platypi", size: 12).italic().weight(.medium))
+                            .font(.custom("Platypi", size: 10).italic().weight(.medium))
                             .padding(.horizontal, 12)
                             .padding(.vertical, 4)
                             .background(Color(white: 0.94))
@@ -112,7 +112,7 @@ struct MapPinWidgetView: View {
                 Spacer(minLength: 18)
 
                 Text(displayCaption)
-                    .font(.custom("Lexend-Bold", size: 14))
+                    .font(.custom("Lexend-Bold", size: 11))
                     .foregroundStyle(.black)
                     .multilineTextAlignment(.center)
                     .lineLimit(1)
@@ -132,7 +132,7 @@ struct MapPinWidgetView: View {
                 
                 if !displayTitle.isEmpty {
                     Text(displayTitle)
-                        .font(.custom("Platypi", size: 14).italic().weight(.medium))
+                        .font(.custom("Platypi", size: 12).italic().weight(.medium))
                         .padding(.horizontal, 12)
                         .padding(.vertical, 4)
                         .background(Color(white: 0.94))
@@ -140,11 +140,11 @@ struct MapPinWidgetView: View {
                         .offset(y: 6)
                 }
             }
-            
+
             Spacer(minLength: 20)
-            
+
             Text(displayCaption)
-                .font(.custom("Lexend-Bold", size: 24))
+                .font(.custom("Lexend-Bold", size: 20))
                 .foregroundStyle(.black)
                 .multilineTextAlignment(.center)
                 .lineLimit(3)

@@ -69,7 +69,7 @@ struct PhotoWidgetView: View {
                 if !displayTitle.isEmpty {
                     // Title chip
                     Text(displayTitle)
-                        .font(.custom("Platypi", size: 10).italic().weight(.medium))
+                        .font(.custom("Platypi", size: 8).italic().weight(.medium))
                         .padding(.horizontal, 8)
                         .padding(.vertical, 2)
                         .background(Color(white: 0.94))
@@ -77,11 +77,11 @@ struct PhotoWidgetView: View {
                         .offset(y: 4)
                 }
             }
-            
+
             Spacer(minLength: 8)
-            
+
             Text(displayCaption)
-                .font(.custom("Lexend-Bold", size: 13))
+                .font(.custom("Lexend-Bold", size: 11))
                 .foregroundStyle(.black)
                 .multilineTextAlignment(.center)
                 .lineLimit(2)
@@ -99,13 +99,13 @@ struct PhotoWidgetView: View {
             VStack(alignment: .leading, spacing: 4) {
                 if !displayTitle.isEmpty {
                     Text(displayTitle)
-                        .font(.custom("Platypi", size: 12).italic().weight(.medium))
+                        .font(.custom("Platypi", size: 10).italic().weight(.medium))
                         .foregroundStyle(Color(white: 0.5))
                         .lineLimit(1)
                 }
                 
                 Text(displayCaption)
-                    .font(.custom("Lexend-Bold", size: 16))
+                    .font(.custom("Lexend-Bold", size: 11))
                     .foregroundStyle(.black)
                     .multilineTextAlignment(.leading)
                     .lineLimit(2)
@@ -125,7 +125,7 @@ struct PhotoWidgetView: View {
                 
                 if !displayTitle.isEmpty {
                     Text(displayTitle)
-                        .font(.custom("Platypi", size: 14).italic().weight(.medium))
+                        .font(.custom("Platypi", size: 12).italic().weight(.medium))
                         .padding(.horizontal, 12)
                         .padding(.vertical, 4)
                         .background(Color(white: 0.94))
@@ -133,11 +133,11 @@ struct PhotoWidgetView: View {
                         .offset(y: 6)
                 }
             }
-            
+
             Spacer(minLength: 20)
-            
+
             Text(displayCaption)
-                .font(.custom("Lexend-Bold", size: 24))
+                .font(.custom("Lexend-Bold", size: 20))
                 .foregroundStyle(.black)
                 .multilineTextAlignment(.center)
                 .lineLimit(3)

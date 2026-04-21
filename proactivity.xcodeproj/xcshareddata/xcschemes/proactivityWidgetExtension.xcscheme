@@ -31,7 +31,7 @@
             <BuildableReference
                BuildableIdentifier = "primary"
                BlueprintIdentifier = "06A6C0FF2E9CC61C00B9DD23"
-               BuildableName = "Proactivity.app"
+               BuildableName = "Proactivity: A New Era.app"
                BlueprintName = "Proactivity"
                ReferencedContainer = "container:proactivity.xcodeproj">
             </BuildableReference>
@@ -72,7 +72,7 @@
          <BuildableReference
             BuildableIdentifier = "primary"
             BlueprintIdentifier = "06A6C0FF2E9CC61C00B9DD23"
-            BuildableName = "Proactivity.app"
+            BuildableName = "Proactivity: A New Era.app"
             BlueprintName = "Proactivity"
             ReferencedContainer = "container:proactivity.xcodeproj">
          </BuildableReference>
@@ -108,7 +108,7 @@
          <BuildableReference
             BuildableIdentifier = "primary"
             BlueprintIdentifier = "06A6C0FF2E9CC61C00B9DD23"
-            BuildableName = "Proactivity.app"
+            BuildableName = "Proactivity: A New Era.app"
             BlueprintName = "Proactivity"
             ReferencedContainer = "container:proactivity.xcodeproj">
          </BuildableReference>

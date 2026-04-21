@@ -58,9 +58,9 @@ func seedDefaultExperiences(context: ModelContext) {
 
     // Interval-triggered experiences (runs automatically on Firebase schedule)
     let intervalExperiences: [(title: String, descrip: String, img: String, prompt: String, theme: String, widget: String?, intervalMinutes: Int, contextDependencies: [String]?, outputLength: String)] = [
-        ("Quick Update", "A motivational thought delivered every minute (for testing).", "⚡", "Give me a one-sentence motivational thought for right now. Be creative and inspiring.", "vibrant", nil, 1, nil, "short"),
-        ("Local Gem", "Discover a hidden gem near you, recommended based on your current location.", "💎", "Based on the user's current location coordinates, recommend one specific interesting local place they should visit. This could be a cafe, park, bookshop, viewpoint, gallery, or any unique spot. Include the place name, what makes it special, a brief description of the vibe, and roughly how far it might be from the user. Keep it to 3-4 sentences. Be specific and creative — avoid generic chain restaurants.", "vibrant", "card", 30, ["location", "time"], "medium"),
-        ("Weather Poem", "A short poem inspired by the weather outside right now.", "🌦️", "Write a short, evocative poem (4-8 lines) inspired by the current weather conditions at the user's location. Weave in the temperature, the time of day, and the atmospheric mood. Make it feel personal and present-tense, as if the reader is standing outside right now experiencing this weather. Do not title the poem.", "dark", nil, 30, ["weather", "time"], "medium")
+        ("Quick Update", "A motivational thought delivered every minute (for testing).", "💬", "Give me a one-sentence motivational thought for right now. Be creative and inspiring.", "vibrant", "card", 1, nil, "short"),
+        ("Local Gem", "Discover a hidden gem near you, recommended based on your current location.", "💎", "Based on the user's current location coordinates, recommend one specific interesting local place they should visit. This could be a cafe, park, bookshop, viewpoint, gallery, or any unique spot. Include the place name, what makes it special, a brief description of the vibe, and roughly how far it might be from the user. Keep it to 3-4 sentences. Be specific and creative — avoid generic chain restaurants. Also return 'imageTitle' (the name of the place, max 3 words) and 'shortCaption' (a punchy reason to visit, max 6 words) in the JSON response.", "vibrant", "map", 30, ["location", "time"], "medium"),
+        ("Weather Poem", "A short poem inspired by the weather outside right now.", "🌦️", "Write a short, evocative poem (4-8 lines) inspired by the current weather conditions at the user's location. Weave in the temperature, the time of day, and the atmospheric mood. Make it feel personal and present-tense, as if the reader is standing outside right now experiencing this weather. Do not title the poem.", "dark", "card", 30, ["weather", "time"], "medium")
     ]
     
     // All new proactive experiences (interval-triggered, category-tagged)
@@ -89,7 +89,7 @@ func seedDefaultExperiences(context: ModelContext) {
             title: "Friend Check-In",
             descrip: "A nudge to reconnect with someone you haven't spoken to in a while.",
             img: "📱",
-            prompt: "Suggest one specific type of person the user has probably drifted from — an old classmate, a childhood friend, a former colleague, a mentor. Give a warm, specific conversation starter they could actually send right now. Make it feel natural, not forced. Include why maintaining this kind of connection matters.",
+            prompt: "Suggest one specific type of person the user has probably drifted from. Give a warm, specific conversation starter they could actually send right now. Make it feel natural, not forced. Include why maintaining this kind of connection matters.",
             theme: "light", widget: "card",
             intervalMinutes: 1440,
             contextDependencies: ["time"],
@@ -102,7 +102,7 @@ func seedDefaultExperiences(context: ModelContext) {
             descrip: "Free or low-cost events happening near you in the next few days.",
             img: "🎉",
             prompt: "Find free or low-cost events happening near the user's location in the next 3 days. Include event names, dates, times, venues, and what makes each worth attending. Focus on community events, outdoor activities, markets, performances, or exhibits. Format as a concise scannable list.",
-            theme: "vibrant", widget: "card",
+            theme: "vibrant", widget: "list",
             intervalMinutes: 720,
             contextDependencies: ["location", "time"],
             needsWebSearch: true,
@@ -127,7 +127,7 @@ func seedDefaultExperiences(context: ModelContext) {
             title: "Creative Spark",
             descrip: "A context-aware creative prompt tailored to your surroundings right now.",
             img: "✨",
-            prompt: "Based on the current time of day, weather, and the user's location, generate one sharp, specific creative prompt. Make it feel immediate and situational — something the user can act on in the next 10 minutes without any tools. Examples: 'What does this rain sound like? Describe it in 3 words', 'Draw what you see from your window right now', 'Write one sentence about the last stranger you noticed'. Vary the medium (writing, drawing, observation, sound).",
+            prompt: "Based on the current time of day, weather, and the user's location, generate one sharp, specific creative prompt. Make it feel immediate and situational — something the user can act on in the next 10 minutes without any tools. Examples: 'What does this rain sound like? Describe it in 3 words', 'Draw what you see from your window right now'. Vary the medium (writing, drawing, observation, sound).",
             theme: "dark", widget: "card",
             intervalMinutes: 180,
             contextDependencies: ["time", "location", "weather"],
@@ -139,8 +139,8 @@ func seedDefaultExperiences(context: ModelContext) {
             title: "Photo Quest",
             descrip: "A specific photographic mission you can complete right now.",
             img: "📸",
-            prompt: "Give the user a specific photographic mission they can complete in the next 15 minutes based on the current time of day and their likely surroundings. Be specific and evocative — frame it like a photographer's assignment. Examples: 'Find something that casts an interesting shadow in this light', 'Capture a color you rarely notice', 'Photograph the most mundane object nearby as if it were precious'. Include a brief note on what makes this kind of shot interesting.",
-            theme: "dark", widget: "card",
+            prompt: "Give the user a specific photographic mission they can complete in the next 15 minutes based on the current time of day and their likely surroundings. Be specific and evocative — frame it like a photographer's assignment. Examples: 'Find something that casts an interesting shadow in this light', 'Capture a color you rarely notice', 'Photograph the most mundane object nearby as if it were precious'. Include a brief note on what makes this kind of shot interesting. Use web search to find a direct image URL that exemplifies the type of shot you're describing — a real photo that shows the aesthetic or subject matter — and include it as 'imageUrl' (must be a direct image link ending in .jpg, .jpeg, .png, or .webp). Also return 'imageTitle' (the shot concept, max 3 words) and 'shortCaption' (a brief evocative description, max 6 words) in the JSON response.",
+            theme: "dark", widget: "photo",
             intervalMinutes: 360,
             contextDependencies: ["time", "location"],
             needsWebSearch: false,
@@ -215,11 +215,11 @@ func seedDefaultExperiences(context: ModelContext) {
             title: "Exercise Drop",
             descrip: "One random exercise or movement to try today.",
             img: "🏋️",
-            prompt: "Suggest one specific, interesting exercise or movement drill to try today. It could be a strength move, mobility exercise, sport-specific drill, or an unusual bodyweight challenge. Based on the current time of day, suggest whether it's best done now or later. Include: how to perform it correctly (2-3 steps), what it trains, why it's underrated or worth trying, and a beginner modification if needed.",
-            theme: "vibrant", widget: "card",
+            prompt: "Suggest one specific, interesting exercise or movement drill to try today. It could be a strength move, mobility exercise, sport-specific drill, or an unusual bodyweight challenge. Based on the current time of day, suggest whether it's best done now or later. Include: how to perform it correctly (2-3 steps), what it trains, why it's underrated or worth trying, and a beginner modification if needed. Use web search to find a direct image URL demonstrating the exercise (a clean instructional or action photo) and include it as 'imageUrl' (must be a direct image link ending in .jpg, .jpeg, .png, or .webp). Also return 'imageTitle' (the exercise name, max 3 words) and 'shortCaption' (a punchy description of what it targets, max 6 words) in the JSON response.",
+            theme: "vibrant", widget: "photo",
             intervalMinutes: 480,
             contextDependencies: ["time"],
-            needsWebSearch: false,
+            needsWebSearch: true,
             category: "gym_rat",
             outputLength: "medium"
         ),
@@ -278,7 +278,7 @@ func seedDefaultExperiences(context: ModelContext) {
             descrip: "Free or interesting events happening near you this week.",
             img: "🎫",
             prompt: "Find free or interesting events happening near the user's location this week. Include community gatherings, outdoor activities, markets, performances, film screenings, workshops, or exhibits. Format as a short, scannable list with event name, date, time, location, and one reason to go. Prioritise events that are unusual or off the beaten path.",
-            theme: "vibrant", widget: "card",
+            theme: "vibrant", widget: "list",
             intervalMinutes: 720,
             contextDependencies: ["location", "time"],
             needsWebSearch: true,
@@ -289,8 +289,8 @@ func seedDefaultExperiences(context: ModelContext) {
             title: "What's Popping",
             descrip: "The TV show, book, or film that fits the vibe of this exact moment.",
             img: "📺",
-            prompt: "Based on the current season and cultural moment, recommend one piece of media — a TV show, film, book, or podcast — that's trending or critically praised right now and would fit the vibe perfectly. Include: a brief description (no spoilers), why it fits this specific moment in culture, where to watch or find it, and what kind of mood it's best enjoyed in. Make the recommendation feel personal and opinionated, not like a generic list.",
-            theme: "light", widget: "card",
+            prompt: "Based on the current season and cultural moment, recommend one piece of media — a TV show, film, book, or podcast — that's trending or critically praised right now and would fit the vibe perfectly. Include: a brief description (no spoilers), why it fits this specific moment in culture, where to watch or find it, and what kind of mood it's best enjoyed in. Make the recommendation feel personal and opinionated, not like a generic list. Use web search to find a direct image URL for the official poster or cover art and include it as 'imageUrl' (must be a direct image link ending in .jpg, .jpeg, .png, or .webp). Also return 'imageTitle' (the title of the media, max 3 words) and 'shortCaption' (a punchy reason to watch/read, max 6 words) in the JSON response.",
+            theme: "light", widget: "photo",
             intervalMinutes: 1440,
             contextDependencies: nil,
             needsWebSearch: true,
