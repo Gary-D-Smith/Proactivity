@@ -214,10 +214,13 @@ struct proactivityApp: App {
             }
         }
         
+        // Update local user from SwiftData after potential Firestore load
+        userService?.refresh()
+        
         // Refresh experiences and fetch results after auth state change
         Task {
-            try? await firebaseService.fetchAndApplyExperiences()
-            try? await firebaseService.fetchLatestResults()
+            _ = try? await firebaseService.fetchAndApplyExperiences()
+            _ = try? await firebaseService.fetchLatestResults()
         }
     }
 }

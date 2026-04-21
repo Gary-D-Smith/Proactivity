@@ -230,7 +230,8 @@ struct PhoneEntryView: View {
                     focusedField = .name
                 }
             } else {
-                // Done! AuthService handles isAuthenticated
+                // Existing user - refresh profile data and complete
+                userService.refresh()
             }
         } catch {
             // Error handled by AuthService.errorMessage

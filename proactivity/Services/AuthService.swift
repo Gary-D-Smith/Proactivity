@@ -222,12 +222,21 @@ class AuthService {
 
         clearLocalUsers()
         let phone = Auth.auth().currentUser?.phoneNumber
+        
+        // Restore enabled experiences and pause state
+        let isPaused = data["isPaused"] as? Bool ?? false
+        let enabledIDsStrings = data["enabledExperienceIDs"] as? [String] ?? []
+        let enabledIDs = enabledIDsStrings.compactMap { UUID(uuidString: $0) }
+        
         let user = User(
             firstName: firstName,
             lastName: data["lastName"] as? String,
             phoneNumber: data["phoneNumber"] as? String ?? phone,
-            dateJoined: (data["dateJoined"] as? Timestamp)?.dateValue() ?? Date()
+            dateJoined: (data["dateJoined"] as? Timestamp)?.dateValue() ?? Date(),
+            enabledExperienceIDs: enabledIDs
         )
+        user.isPaused = isPaused
+        
         modelContext.insert(user)
         try modelContext.save()
         return false // existing user with complete profile
