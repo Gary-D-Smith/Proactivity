@@ -128,43 +128,47 @@ struct PhotoOutput: Codable {
     let emoji: String?
     let message: String
     let imageQuery: String?
+    let imageQueryFallback: String?
     let imageUrl: String?
     let imageCacheFilename: String?
-    let imageTitle: String?          // name of place/app for widget
-    let shortCaption: String?        // max 6 words for widget
+    let imageTitle: String?
+    let shortCaption: String?
     let sources: [BasicOutput.Source]?
 
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
-        style             = (try? c.decode(String.self, forKey: .style)) ?? "photo"
-        emoji             = try? c.decode(String.self, forKey: .emoji)
-        message           = try c.decode(String.self, forKey: .message)
-        imageQuery        = try? c.decode(String.self, forKey: .imageQuery)
-        imageUrl          = try? c.decode(String.self, forKey: .imageUrl)
-        imageCacheFilename = try? c.decode(String.self, forKey: .imageCacheFilename)
-        imageTitle         = try? c.decode(String.self, forKey: .imageTitle)
+        style               = (try? c.decode(String.self, forKey: .style)) ?? "photo"
+        emoji               = try? c.decode(String.self, forKey: .emoji)
+        message             = try c.decode(String.self, forKey: .message)
+        imageQuery          = try? c.decode(String.self, forKey: .imageQuery)
+        imageQueryFallback  = try? c.decode(String.self, forKey: .imageQueryFallback)
+        imageUrl            = try? c.decode(String.self, forKey: .imageUrl)
+        imageCacheFilename  = try? c.decode(String.self, forKey: .imageCacheFilename)
+        imageTitle          = try? c.decode(String.self, forKey: .imageTitle)
         shortCaption       = try? c.decode(String.self, forKey: .shortCaption)
         sources            = try? c.decode([BasicOutput.Source].self, forKey: .sources)
     }
 
     init(style: String = "photo", emoji: String? = nil, message: String,
-         imageQuery: String? = nil, imageUrl: String? = nil, imageCacheFilename: String? = nil,
+         imageQuery: String? = nil, imageQueryFallback: String? = nil,
+         imageUrl: String? = nil, imageCacheFilename: String? = nil,
          imageTitle: String? = nil, shortCaption: String? = nil, sources: [BasicOutput.Source]? = nil) {
-        self.style              = style
-        self.emoji              = emoji
-        self.message            = message
-        self.imageQuery         = imageQuery
-        self.imageUrl           = imageUrl
-        self.imageCacheFilename = imageCacheFilename
-        self.imageTitle         = imageTitle
-        self.shortCaption       = shortCaption
-        self.sources            = sources
+        self.style               = style
+        self.emoji               = emoji
+        self.message             = message
+        self.imageQuery          = imageQuery
+        self.imageQueryFallback  = imageQueryFallback
+        self.imageUrl            = imageUrl
+        self.imageCacheFilename  = imageCacheFilename
+        self.imageTitle          = imageTitle
+        self.shortCaption        = shortCaption
+        self.sources             = sources
     }
 
-    /// Returns a copy with imageCacheFilename set
     func withCacheFilename(_ filename: String) -> PhotoOutput {
         PhotoOutput(style: style, emoji: emoji, message: message,
-                    imageQuery: imageQuery, imageUrl: imageUrl, imageCacheFilename: filename,
+                    imageQuery: imageQuery, imageQueryFallback: imageQueryFallback,
+                    imageUrl: imageUrl, imageCacheFilename: filename,
                     imageTitle: imageTitle, shortCaption: shortCaption, sources: sources)
     }
 }
@@ -314,7 +318,7 @@ struct FlowHistoryCard: View {
                 }
 
                 // Image title for photo results
-                if let photoOut = try? flowHistory.getOutputAsJSON(PhotoOutput.self), 
+                if let photoOut = try? flowHistory.getOutputAsJSON(PhotoOutput.self),
                    photoOut.style == "photo",
                    let title = photoOut.imageTitle, !title.isEmpty {
                     Text(title)
@@ -322,19 +326,21 @@ struct FlowHistoryCard: View {
                         .foregroundStyle(Color(white: 0.6))
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .padding(.horizontal, 20)
+                        .padding(.top, previewImage == nil ? 16 : 0)
                         .padding(.bottom, 6)
                 }
 
                 // Output text — truncated to 3 lines
+                let isPhotoOutput = (try? flowHistory.getOutputAsJSON(PhotoOutput.self))?.style == "photo"
                 Text(outputMessage)
-                    .font(.custom("Lexend-Regular", size: 14))
+                    .font(previewImage == nil && !isPhotoOutput ? .custom("Platypi", size: 14).italic() : .custom("Lexend-Regular", size: 14))
                     .foregroundStyle(.white)
                     .lineSpacing(4)
                     .lineLimit(3)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(.horizontal, 20)
-                    .padding(.top, (previewImage == nil && (try? flowHistory.getOutputAsJSON(MapOutput.self)) == nil && (try? flowHistory.getOutputAsJSON(PhotoOutput.self))?.imageTitle == nil) ? 22 : 0)
-                    .padding(.bottom, 20)
+                    .padding(.top, (previewImage == nil && (try? flowHistory.getOutputAsJSON(MapOutput.self)) == nil && (try? flowHistory.getOutputAsJSON(PhotoOutput.self))?.imageTitle == nil) ? 14 : 0)
+                    .padding(.bottom, 14)
                 
                 // Footer
                 HStack(alignment: .center, spacing: 6) {

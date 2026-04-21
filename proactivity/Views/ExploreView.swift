@@ -27,6 +27,7 @@ struct ExploreView: View {
 
             // Fixed header — sits above the scroll, doesn't move
             headerSection
+                .allowsHitTesting(false)
 
             // Scrollable content
             ScrollView {
@@ -39,6 +40,10 @@ struct ExploreView: View {
                     cardsSection
                 }
             }
+            .refreshable {
+                try? await firebaseService?.fetchAndApplyExperiences()
+            }
+            .tint(.white)
         }
         .background(Color(hex: "212121"))
         .ignoresSafeArea(edges: .top)

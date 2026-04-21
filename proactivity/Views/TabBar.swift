@@ -38,8 +38,12 @@ enum Tab {
 }
 
 struct TabBar: View {
-    @State private var selectedTab: Tab = .home
+    @State private var selectedTab: Tab
     @State private var deepLinkFlowHistoryID: UUID?
+
+    init(initialTab: Tab = .home) {
+        _selectedTab = State(initialValue: initialTab)
+    }
 
     var body: some View {
         TabView(selection: $selectedTab) {

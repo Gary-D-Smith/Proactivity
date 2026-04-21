@@ -23,12 +23,12 @@
 		EAB2F6BF2EBEF53900AC22D1 /* WidgetKit.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = EAB2F6BE2EBEF53900AC22D1 /* WidgetKit.framework */; };
 		EAB2F6C12EBEF53900AC22D1 /* SwiftUI.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = EAB2F6C02EBEF53900AC22D1 /* SwiftUI.framework */; };
 		EAB2F6D22EBEF53A00AC22D1 /* proactivityWidgetExtension.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = EAB2F6BC2EBEF53900AC22D1 /* proactivityWidgetExtension.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+		EAEE00012F700000000AA001 /* NotoEmoji.ttf in Resources */ = {isa = PBXBuildFile; fileRef = EAEE00002F700000000AA000 /* NotoEmoji.ttf */; };
+		EAEE00022F700000000AA002 /* NotoEmoji.ttf in Resources */ = {isa = PBXBuildFile; fileRef = EAEE00002F700000000AA000 /* NotoEmoji.ttf */; };
 		EAF7CD142F5BCA8F00DA0563 /* Platypi-Italic-VariableFont_wght.ttf in Resources */ = {isa = PBXBuildFile; fileRef = EAF7CD122F5BCA8F00DA0563 /* Platypi-Italic-VariableFont_wght.ttf */; };
 		EAF7CD152F5BCA8F00DA0563 /* Platypi-VariableFont_wght.ttf in Resources */ = {isa = PBXBuildFile; fileRef = EAF7CD132F5BCA8F00DA0563 /* Platypi-VariableFont_wght.ttf */; };
 		EAF7CD162F5BCA8F00DA0563 /* Platypi-Italic-VariableFont_wght.ttf in Resources */ = {isa = PBXBuildFile; fileRef = EAF7CD122F5BCA8F00DA0563 /* Platypi-Italic-VariableFont_wght.ttf */; };
 		EAF7CD172F5BCA8F00DA0563 /* Platypi-VariableFont_wght.ttf in Resources */ = {isa = PBXBuildFile; fileRef = EAF7CD132F5BCA8F00DA0563 /* Platypi-VariableFont_wght.ttf */; };
-		EAEE00012F700000000AA001 /* NotoEmoji.ttf in Resources */ = {isa = PBXBuildFile; fileRef = EAEE00002F700000000AA000 /* NotoEmoji.ttf */; };
-		EAEE00022F700000000AA002 /* NotoEmoji.ttf in Resources */ = {isa = PBXBuildFile; fileRef = EAEE00002F700000000AA000 /* NotoEmoji.ttf */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -66,9 +66,9 @@
 		EAB2F6BE2EBEF53900AC22D1 /* WidgetKit.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = WidgetKit.framework; path = System/Library/Frameworks/WidgetKit.framework; sourceTree = SDKROOT; };
 		EAB2F6C02EBEF53900AC22D1 /* SwiftUI.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = SwiftUI.framework; path = System/Library/Frameworks/SwiftUI.framework; sourceTree = SDKROOT; };
 		EAB2F7D22EBEFEA100AC22D1 /* proactivityWidgetExtension.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = proactivityWidgetExtension.entitlements; sourceTree = "<group>"; };
+		EAEE00002F700000000AA000 /* NotoEmoji.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; path = NotoEmoji.ttf; sourceTree = "<group>"; };
 		EAF7CD122F5BCA8F00DA0563 /* Platypi-Italic-VariableFont_wght.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; path = "Platypi-Italic-VariableFont_wght.ttf"; sourceTree = "<group>"; };
 		EAF7CD132F5BCA8F00DA0563 /* Platypi-VariableFont_wght.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; path = "Platypi-VariableFont_wght.ttf"; sourceTree = "<group>"; };
-		EAEE00002F700000000AA000 /* NotoEmoji.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; path = "NotoEmoji.ttf"; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedBuildFileExceptionSet section */

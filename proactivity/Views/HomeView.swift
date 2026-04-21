@@ -140,24 +140,27 @@ struct HomeView: View {
     }
 
     var body: some View {
-        ZStack(alignment: .top) {
-            parallaxBackground
-                .frame(height: 600)
-                .ignoresSafeArea(edges: .top)
+        GeometryReader { geo in
+            ZStack(alignment: .top) {
+                parallaxBackground
+                    .frame(height: 600)
+                    .ignoresSafeArea(edges: .top)
 
-            headerSection
+                headerSection
 
-            ScrollView {
-                Color.clear.frame(height: 200)
-                VStack(spacing: 0) {
-                    dividerSection
-                    cardsSection
+                ScrollView {
+                    Color.clear.frame(height: 200)
+                    VStack(spacing: 0) {
+                        dividerSection
+                        cardsSection(minHeight: max(geo.size.height - 280, 0))
+                    }
                 }
+                .scrollIndicators(.hidden)
+                .refreshable {
+                    await fetchFirebaseResults()
+                }
+                .tint(.white)
             }
-            .refreshable {
-                await fetchFirebaseResults()
-            }
-            .tint(.white)
         }
         .background(Color(hex: "212121"))
         .ignoresSafeArea(edges: .top)
@@ -281,13 +284,13 @@ struct HomeView: View {
 
     // MARK: - Cards Section
 
-    private var cardsSection: some View {
+    private func cardsSection(minHeight: CGFloat) -> some View {
         LazyVStack(spacing: 0) {
             quickRunSection
             pastFlowsSection
         }
+        .frame(maxWidth: .infinity, minHeight: minHeight, alignment: .top)
         .padding(.bottom, 48)
-        .frame(maxWidth: .infinity)
         .background(Color(hex: "212121"))
     }
 
@@ -436,6 +439,7 @@ struct HomeView: View {
                 isRefreshing = false
             }
         }
+        async let experienceSync: () = { try? await firebase.fetchAndApplyExperiences() }()
         do {
             let results = try await firebase.fetchLatestResults()
             print("Fetched \(results.count) results from Firebase")
@@ -443,6 +447,7 @@ struct HomeView: View {
         } catch {
             print("Error fetching Firebase results: \(error)")
         }
+        _ = await experienceSync
     }
 
     private func clearFlowHistory() {

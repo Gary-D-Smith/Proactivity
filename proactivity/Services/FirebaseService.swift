@@ -10,6 +10,7 @@ import SwiftData
 
 // MARK: - Firebase SDK imports
 import FirebaseFunctions
+import FirebaseFirestore
 
 /// Service for syncing data with Firebase backend
 @Observable
@@ -40,6 +41,10 @@ final class FirebaseService {
     /// Configure Firebase with the current user
     func configure(userId: String) {
         self.userId = userId
+    }
+
+    var isConfigured: Bool {
+        userId != nil
     }
 
     // MARK: - User Registration
@@ -91,7 +96,7 @@ final class FirebaseService {
         }
 
         let functions = Functions.functions()
-        let data: [String: Any] = [
+        var data: [String: Any] = [
             "experienceId": experience.experience_ID.uuidString,
             "title": experience.title,
             "description": experience.descrip,
@@ -103,6 +108,9 @@ final class FirebaseService {
             "outputLength": outputLength,
             "outputSpec": outputSpecMap
         ]
+        if let sample = experience.sampleOutput {
+            data["sampleOutput"] = sample
+        }
 
         do {
             _ = try await functions.httpsCallable("syncExperience").call(data)
@@ -275,10 +283,15 @@ final class FirebaseService {
     private func saveResultsToLocalDatabase(_ results: [ServerResult]) async {
         let flowHistoryService = FlowHistoryService(modelContext: modelContext)
         var newEntriesCreated = 0
+        
+        let localUser = (try? modelContext.fetch(FetchDescriptor<User>())).flatMap { $0.first }
+        guard let userUUID = localUser?.userID else {
+            print("[FirebaseService] ERROR: No local user found, cannot save results")
+            return
+        }
 
         for result in results {
             guard let experienceId = UUID(uuidString: result.experienceId) else { continue }
-            guard let userId = userId, let userUUID = UUID(uuidString: userId) else { continue }
 
             // Parse the generatedAt timestamp from the server
             let resultTimestamp: Date
@@ -357,12 +370,19 @@ final class FirebaseService {
                             print("[Photo] Image cached as: \(cachedFilename)")
                             finalPhotoOut = photoOut.withCacheFilename(cachedFilename)
                         } else {
-                            print("[Photo] ⚠️ Image download failed — requesting refresh from server")
-                            if let newPath = try? await refreshExperienceImage(experienceId: result.experienceId),
-                               let cachedFilename = await flowHistoryService.downloadAndCacheImage(from: newPath) {
+                            print("[Photo] ⚠️ Image download failed — trying fallback query then server refresh")
+                            // Try imageQueryFallback as a Unsplash search before hitting the server
+                            if let fallback = photoOut.imageQueryFallback,
+                               let fallbackUrl = URL(string: "https://source.unsplash.com/featured/800x600/?\(fallback.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? fallback)"),
+                               let cachedFilename = await flowHistoryService.downloadAndCacheImage(from: fallbackUrl.absoluteString) {
+                                print("[Photo] Fallback image cached from query: \(fallback)")
+                                finalPhotoOut = photoOut.withCacheFilename(cachedFilename)
+                            } else if let newPath = try? await refreshExperienceImage(experienceId: result.experienceId),
+                                      let cachedFilename = await flowHistoryService.downloadAndCacheImage(from: newPath) {
                                 print("[Photo] Image re-fetched and cached as: \(cachedFilename)")
                                 finalPhotoOut = PhotoOutput(style: finalPhotoOut.style, emoji: finalPhotoOut.emoji,
                                     message: finalPhotoOut.message, imageQuery: finalPhotoOut.imageQuery,
+                                    imageQueryFallback: finalPhotoOut.imageQueryFallback,
                                     imageUrl: newPath, imageCacheFilename: cachedFilename, sources: finalPhotoOut.sources)
                             }
                         }
@@ -399,6 +419,77 @@ final class FirebaseService {
             // Sync to widget only if we added new entries
             flowHistoryService.syncLatestExistingHistoryToWidget()
         }
+    }
+
+    // MARK: - Fetch Experience Definitions
+
+    /// Fetch experiences from Firestore and upsert into local SwiftData.
+    /// Creates missing experiences and updates existing ones (sampleOutput, prompts, etc).
+    func fetchAndApplyExperiences() async throws {
+        let snapshot = try await Firestore.firestore().collection("experiences").getDocuments()
+        let docs = snapshot.documents.map { $0.data() }
+        guard !docs.isEmpty else { return }
+
+        let existing = (try? modelContext.fetch(FetchDescriptor<Experience>())) ?? []
+        let byID = Dictionary(uniqueKeysWithValues: existing.map { ($0.experience_ID.uuidString.uppercased(), $0) })
+
+        for doc in docs {
+            guard let idString = doc["experienceId"] as? String else { continue }
+            let normalizedID = idString.uppercased()
+
+            let triggerType = doc["triggerConfig"] as? [String: Any]
+            let intervalMins = triggerType?["intervalMinutes"] as? Int
+            let triggerSpec = TriggerSpec(
+                type: triggerType?["type"] as? String ?? "button",
+                intervalMinutes: intervalMins
+            )
+            let flowSpec = FlowSpec(
+                prompt: doc["prompt"] as? String ?? "",
+                contextDependencies: doc["contextDependencies"] as? [String],
+                needsWebSearch: doc["needsWebSearch"] as? Bool,
+                outputLength: doc["outputLength"] as? String
+            )
+            let outputSpecMap = doc["outputSpec"] as? [String: Any]
+            let outputSpec = OutputSpec(
+                theme: outputSpecMap?["style"] as? String ?? "basic",
+                widget: outputSpecMap?["widget"] as? String
+            )
+            let sample = doc["sampleOutput"] as? String
+
+            if let exp = byID[normalizedID] {
+                exp.sampleOutput = sample
+                exp.flowJSON = Data.from(flowSpec)
+                exp.outputSpecsJSON = Data.from(outputSpec)
+                exp.triggerJSON = Data.from(triggerSpec)
+                exp.colorHex = doc["colorHex"] as? String ?? exp.colorHex
+                exp.category = doc["category"] as? String ?? exp.category
+                exp.updatedAt = .now
+            } else if let uuid = UUID(uuidString: idString) {
+                let newExp = Experience(
+                    experience_ID: uuid,
+                    title: doc["title"] as? String ?? "",
+                    descrip: doc["description"] as? String ?? "",
+                    img: doc["emoji"] as? String ?? "",
+                    triggerJSON: Data.from(triggerSpec),
+                    flowJSON: Data.from(flowSpec),
+                    creator_ID: UUID(uuidString: "00000000-0000-4000-8000-000000000001")!,
+                    outputSpecsJSON: Data.from(outputSpec),
+                    exampleJSON: Data.from(ExampleSpec(title: doc["title"] as? String ?? "", body: "", image: nil)),
+                    category: doc["category"] as? String,
+                    colorHex: doc["colorHex"] as? String ?? "#FF8F1F",
+                    sampleOutput: sample
+                )
+                modelContext.insert(newExp)
+            }
+        }
+        // Delete local experiences that no longer exist in Firestore
+        let remoteIDs = Set(docs.compactMap { ($0["experienceId"] as? String)?.uppercased() })
+        for exp in existing where !remoteIDs.contains(exp.experience_ID.uuidString.uppercased()) {
+            modelContext.delete(exp)
+        }
+
+        try? modelContext.save()
+        print("[Firebase] Applied \(docs.count) experiences from Firestore")
     }
 
     // MARK: - Helper Methods

@@ -94,10 +94,14 @@ final class PushNotificationService: NSObject {
     func didReceiveFCMToken(_ token: String) {
         self.fcmToken = token
 
+        guard let firebaseService, firebaseService.isConfigured else {
+            return
+        }
+
         // Register with server
         Task {
             do {
-                try await firebaseService?.registerUser(fcmToken: token)
+                try await firebaseService.registerUser(fcmToken: token)
             } catch {
                 print("Error registering FCM token with server: \(error)")
             }

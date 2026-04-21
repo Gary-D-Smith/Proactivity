@@ -10,6 +10,8 @@ struct AppMarkdownText: View {
     let text: String
     let fontSize: CGFloat
     let color: Color
+    var fontName: String = "Lexend"
+    var italic: Bool = false
     private enum Block: Identifiable {
         case heading(id: Int, level: Int, content: String)
         case body(id: Int, lines: String)
@@ -57,7 +59,7 @@ struct AppMarkdownText: View {
                 switch block {
                 case .heading(_, let level, let content):
                     Text(content)
-                        .font(Font.custom("Lexend", size: headingSize(level: level)).weight(.semibold))
+                        .font(Font.custom(fontName, size: headingSize(level: level)).weight(.semibold))
                         .foregroundStyle(color)
                         .padding(.top, level <= 2 ? 8 : 4)
                         .padding(.bottom, 1)
@@ -72,18 +74,21 @@ struct AppMarkdownText: View {
 
     @ViewBuilder
     private func plainBodyText(_ text: String) -> some View {
+        let baseFont: Font = italic
+            ? Font.custom(fontName, size: fontSize).italic()
+            : Font.custom(fontName, size: fontSize)
         if let attr = try? AttributedString(
             markdown: text,
             options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace)
         ) {
             Text(attr)
-                .font(Font.custom("Lexend", size: fontSize))
+                .font(baseFont)
                 .foregroundStyle(color)
                 .lineSpacing(4)
                 .fixedSize(horizontal: false, vertical: true)
         } else {
             Text(text)
-                .font(Font.custom("Lexend", size: fontSize))
+                .font(baseFont)
                 .foregroundStyle(color)
                 .lineSpacing(4)
                 .fixedSize(horizontal: false, vertical: true)

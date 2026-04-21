@@ -275,7 +275,9 @@ struct FlowHistoryDetailSheet: View {
                                 AppMarkdownText(
                                     text: parsedOutput.richBody,
                                     fontSize: 12,
-                                    color: .white
+                                    color: .white,
+                                    fontName: { if case .basic = detectedOutput { return "Platypi" }; return "Lexend" }(),
+                                    italic: { if case .basic = detectedOutput { return true }; return false }()
                                 )
                                 .padding(.horizontal, 22)
                                 .padding(.top, 28)

@@ -272,6 +272,7 @@ export const syncExperience = onCall<{
     widget?: string;
     includeImages?: boolean;
   };
+  sampleOutput?: string;
 }>(async (request) => {
   const {
     experienceId,
@@ -284,6 +285,7 @@ export const syncExperience = onCall<{
     needsWebSearch,
     outputLength,
     outputSpec,
+    sampleOutput,
   } = request.data;
 
   if (!experienceId || !title || !prompt || !triggerConfig) {
@@ -310,6 +312,7 @@ export const syncExperience = onCall<{
       needsWebSearch: needsWebSearch ?? false,
       outputLength: outputLength ?? "medium",
       outputSpec: outputSpec || { style: "basic" },
+      ...(sampleOutput !== undefined && { sampleOutput }),
       createdAt: FieldValue.serverTimestamp(),
       updatedAt: FieldValue.serverTimestamp(),
     };

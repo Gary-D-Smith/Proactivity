@@ -274,3 +274,4 @@ yarn-error.log
 .idea/
 .vscode/
 *.sublime-*
+functions/serviceAccountKey.json

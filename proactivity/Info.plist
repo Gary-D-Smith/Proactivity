@@ -34,6 +34,7 @@
 		<dict>
 			<key>CFBundleURLSchemes</key>
 			<array>
+				<string>app-1-616243375650-ios-23cd465e1fa0bce212e47b</string>
 				<string>proactivity</string>
 			</array>
 		</dict>

@@ -7,9 +7,7 @@
 
 import SwiftUI
 import SwiftData
-
-// MARK: - Firebase imports (uncomment when SDK added)
-// import FirebaseCore
+import FirebaseAuth
 
 @main
 struct proactivityApp: App {
@@ -47,37 +45,55 @@ struct proactivityApp: App {
     }()
 
     // Services
+    @State private var authService: AuthService?
     @State private var firebaseService: FirebaseService?
     @State private var pushNotificationService: PushNotificationService?
     @State private var processingStateService = ProcessingStateService()
     @State private var locationService: LocationService?
+    @State private var userService: UserService?
 
     @Environment(\.scenePhase) private var scenePhase
 
     var body: some Scene {
         WindowGroup {
-            TabBar()
-                .preferredColorScheme(.dark)
-                .environment(ExperienceService(modelContext: sharedModelContainer.mainContext))
-                .environment(UserService(modelContext: sharedModelContainer.mainContext))
-                .environment(FlowHistoryService(modelContext: sharedModelContainer.mainContext))
-                .environment(\.firebaseService, firebaseService)
-                .environment(\.pushNotificationService, pushNotificationService)
-                .environment(processingStateService)
-                .environment(\.locationService, locationService)
-                .task {
-                    await setupServices()
-                }
-                .onChange(of: scenePhase) { _, newPhase in
-                    if newPhase == .active {
-                        Task {
-                            await locationService?.updateAndPushContext()
+            Group {
+                if let auth = authService {
+                    AuthRootView()
+                        .environment(auth)
+                        .onChange(of: auth.currentFirebaseUID) { _, newUID in
+                            Task {
+                                userService?.refresh()
+                                await handleAuthenticatedUserChange(uid: newUID)
+                            }
                         }
-                        locationService?.startPeriodicUpdates()
-                    } else if newPhase == .background {
-                        locationService?.stopPeriodicUpdates()
-                    }
+                } else {
+                    Color(hex: "212121").ignoresSafeArea()
                 }
+            }
+            .preferredColorScheme(.dark)
+            .environment(ExperienceService(modelContext: sharedModelContainer.mainContext))
+            .environment(userService ?? UserService(modelContext: sharedModelContainer.mainContext))
+            .environment(FlowHistoryService(modelContext: sharedModelContainer.mainContext))
+            .environment(\.firebaseService, firebaseService)
+            .environment(\.pushNotificationService, pushNotificationService)
+            .environment(processingStateService)
+            .environment(\.locationService, locationService)
+            .task {
+                await setupServices()
+            }
+            .onOpenURL { url in
+                _ = Auth.auth().canHandle(url)
+            }
+            .onChange(of: scenePhase) { _, newPhase in
+                if newPhase == .active {
+                    Task {
+                        await locationService?.updateAndPushContext()
+                    }
+                    locationService?.startPeriodicUpdates()
+                } else if newPhase == .background {
+                    locationService?.stopPeriodicUpdates()
+                }
+            }
         }
         .modelContainer(sharedModelContainer)
     }
@@ -88,8 +104,9 @@ struct proactivityApp: App {
     private func setupServices() async {
         let context = sharedModelContainer.mainContext
 
-        // Seed defaults
-        seedDefaultsIfEmpty(context)
+        // Initialize AuthService
+        let auth = AuthService(modelContext: context)
+        self.authService = auth
 
         // Initialize Firebase service
         let firebase = FirebaseService(modelContext: context)
@@ -107,33 +124,34 @@ struct proactivityApp: App {
         appDelegate.firebaseService = firebase
         appDelegate.pushNotificationService = push
 
-        // Get current user and configure Firebase
-        let userService = UserService(modelContext: context)
-        if let userId = userService.currentUser?.userID {
-            firebase.configure(userId: userId.uuidString)
+        // Use Firebase Auth UID if signed in. We NO LONGER fall back to local UUID
+        // to avoid creating "ghost" users in Firestore before the user has actually signed up.
+        let userSvc = self.userService ?? UserService(modelContext: context)
+        self.userService = userSvc
+        
+        if let userId = Auth.auth().currentUser?.uid {
+            firebase.configure(userId: userId)
 
             // Initialize location service
             let location = LocationService()
-            location.configure(userId: userId.uuidString)
+            location.configure(userId: userId)
             location.requestPermission()
             self.locationService = location
             await location.updateAndPushContext()
             location.startPeriodicUpdates()
+        }
 
-            // Sync all experiences to Firebase on startup (idempotent upsert)
+        // Pull experience definitions from Firestore into local SwiftData
+        if Auth.auth().currentUser != nil {
             Task {
-                if let allExperiences = try? context.fetch(FetchDescriptor<Experience>()) {
-                    for experience in allExperiences {
-                        try? await firebase.syncExperience(experience)
-                    }
-                    print("[Startup] Synced \(allExperiences.count) experiences to Firebase")
-                }
+                try? await firebase.fetchAndApplyExperiences()
             }
         }
 
         // Sync enabled experiences to widget App Group
-        if let allExperiences = try? context.fetch(FetchDescriptor<Experience>()) {
-            let enabledIDs = userService.enabledExperienceIDs
+        if let allExperiences = try? context.fetch(FetchDescriptor<Experience>()),
+           let uSvc = userService {
+            let enabledIDs = uSvc.enabledExperienceIDs
             let widgetExperiences = allExperiences
                 .filter { enabledIDs.contains($0.experience_ID) }
                 .map { WidgetExperienceInfo(id: $0.experience_ID, title: $0.title, emoji: $0.img) }
@@ -145,7 +163,7 @@ struct proactivityApp: App {
         flowHistoryService.syncLatestExistingHistoryToWidget()
 
         // Fetch latest results from Firebase on startup
-        if userService.currentUser != nil {
+        if Auth.auth().currentUser != nil {
             do {
                 _ = try await firebase.fetchLatestResults()
             } catch {
@@ -157,12 +175,48 @@ struct proactivityApp: App {
         _ = await push.requestAuthorization()
 
         // If we have a pending FCM token, register now that Firebase is configured
-        if let fcmToken = push.fcmToken {
+        if let fcmToken = push.fcmToken, firebase.isConfigured {
             do {
                 try await firebase.registerUser(fcmToken: fcmToken)
             } catch {
                 print("Error registering user after setup: \(error)")
             }
+        }
+    }
+
+    @MainActor
+    private func handleAuthenticatedUserChange(uid: String?) async {
+        guard let firebaseService else { return }
+
+        guard let uid else {
+            locationService?.stopPeriodicUpdates()
+            locationService = nil
+            return
+        }
+
+        firebaseService.configure(userId: uid)
+
+        if locationService == nil {
+            let location = LocationService()
+            location.requestPermission()
+            self.locationService = location
+        }
+
+        locationService?.configure(userId: uid)
+        await locationService?.updateAndPushContext()
+        locationService?.startPeriodicUpdates()
+
+        if let fcmToken = pushNotificationService?.fcmToken {
+            do {
+                try await firebaseService.registerUser(fcmToken: fcmToken)
+            } catch {
+                print("Error registering FCM token after auth state change: \(error)")
+            }
+        }
+        
+        // Refresh experiences after auth state change
+        Task {
+            try? await firebaseService.fetchAndApplyExperiences()
         }
     }
 }

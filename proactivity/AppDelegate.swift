@@ -54,16 +54,6 @@ class AppDelegate: NSObject, UIApplicationDelegate {
         // Initialize Firebase
         FirebaseApp.configure()
 
-        // Sign in anonymously so FirebaseStorage auth works (silent — no UI shown)
-        if let current = Auth.auth().currentUser {
-            print("[Auth] Already signed in anonymously: \(current.uid)")
-        } else {
-            Auth.auth().signInAnonymously { result, error in
-                if let error { print("[Auth] Anonymous sign-in failed: \(error)") }
-                else { print("[Auth] Signed in anonymously: \(result?.user.uid ?? "nil")") }
-            }
-        }
-
         // Set FCM messaging delegate
         Messaging.messaging().delegate = self
 
@@ -79,6 +69,8 @@ class AppDelegate: NSObject, UIApplicationDelegate {
         _ application: UIApplication,
         didRegisterForRemoteNotificationsWithDeviceToken deviceToken: Data
     ) {
+        Auth.auth().setAPNSToken(deviceToken, type: .unknown)
+
         // CRITICAL: Set APNs token on Firebase Messaging FIRST
         // This must happen before FCM can generate a valid registration token
         Messaging.messaging().apnsToken = deviceToken
@@ -120,6 +112,11 @@ class AppDelegate: NSObject, UIApplicationDelegate {
         didReceiveRemoteNotification userInfo: [AnyHashable: Any],
         fetchCompletionHandler completionHandler: @escaping (UIBackgroundFetchResult) -> Void
     ) {
+        if Auth.auth().canHandleNotification(userInfo) {
+            completionHandler(.noData)
+            return
+        }
+
         // Handle silent push notification
         if let service = pushNotificationService {
             service.handleSilentPush(
@@ -130,6 +127,7 @@ class AppDelegate: NSObject, UIApplicationDelegate {
             completionHandler(.failed)
         }
     }
+
 }
 
 // MARK: - Firebase Messaging Delegate

@@ -18,35 +18,16 @@ class UserService {
     
     init(modelContext: ModelContext) {
         self.modelContext = modelContext
-        loadOrCreateCurrentUser()
+        refresh()
     }
     
-    /// Load the current user or create one if none exists
-    private func loadOrCreateCurrentUser() {
-        let descriptor = FetchDescriptor<User>()
-        
+    /// Refresh the current user from SwiftData.
+    func refresh() {
         do {
-            let users = try modelContext.fetch(descriptor)
-            if let existingUser = users.first {
-                currentUser = existingUser
-            } else {
-                // Create a new user if none exists
-                let newUser = User()
-                modelContext.insert(newUser)
-                try modelContext.save()
-                currentUser = newUser
-            }
+            let users = try modelContext.fetch(FetchDescriptor<User>())
+            currentUser = users.first
         } catch {
             print("Failed to load user: \(error)")
-            // Fallback: create a new user
-            let newUser = User()
-            modelContext.insert(newUser)
-            currentUser = newUser
-            do {
-                try modelContext.save()
-            } catch {
-                print("Failed to save new user: \(error)")
-            }
         }
     }
     

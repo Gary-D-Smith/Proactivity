@@ -10,6 +10,7 @@ import SwiftData
 
 struct ProfileView: View {
     @Environment(UserService.self) var userService
+    @Environment(AuthService.self) private var authService
     @Environment(\.firebaseService) private var firebaseService
     @Environment(\.pushNotificationService) private var pushNotificationService
     @State private var isEditing = false
@@ -257,6 +258,40 @@ struct ProfileView: View {
                 label: "User ID",
                 value: userService.currentUser?.userID.uuidString.prefix(8).description ?? "—"
             )
+
+            Color(hex: "3e3e3e").frame(height: 1)
+
+            Button {
+                try? authService.signOut()
+            } label: {
+                HStack {
+                    Text("Sign out")
+                        .font(.custom("Lexend-Regular", size: 15))
+                        .foregroundStyle(Color.brandRed)
+                    Spacer()
+                    Image(systemName: "rectangle.portrait.and.arrow.right")
+                        .font(.system(size: 14, weight: .medium))
+                        .foregroundStyle(Color.brandRed.opacity(0.7))
+                }
+            }
+            .buttonStyle(.plain)
+
+            Color(hex: "3e3e3e").frame(height: 1)
+
+            Button {
+                Task { try? await authService.nuclearReset() }
+            } label: {
+                HStack {
+                    Text("Delete Account & Reset")
+                        .font(.custom("Lexend-Regular", size: 15))
+                        .foregroundStyle(Color.brandRed)
+                    Spacer()
+                    Image(systemName: "trash")
+                        .font(.system(size: 14, weight: .medium))
+                        .foregroundStyle(Color.brandRed.opacity(0.7))
+                }
+            }
+            .buttonStyle(.plain)
         }
         .padding(20)
         .background(Color(hex: "2c2c2c"), in: RoundedRectangle(cornerRadius: 17, style: .continuous))

@@ -84,11 +84,10 @@ struct ExperienceDetailSheet: View {
         return (richBody: richBody, shareBody: shareBody, sources: basic?.sources ?? [])
     }
 
-    /// Fallback example from the experience's seeded exampleJSON
+    /// Curated sample output shown before any live run
     private var exampleOutput: String? {
-        guard let spec = try? JSONDecoder().decode(ExampleSpec.self, from: exp.exampleJSON),
-              !spec.body.isEmpty else { return nil }
-        return spec.body
+        guard let sample = exp.sampleOutput, !sample.isEmpty else { return nil }
+        return sample
     }
 
     /// Strips HTML/cite tags and leading title; preserves `## headings` and `**bold**` for rendering.
@@ -347,17 +346,19 @@ struct ExperienceDetailSheet: View {
             }
         }
         .overlay(alignment: .topLeading) {
-            Text("Sample")
-                .font(.custom("Lexend-Regular", size: 13))
-                .foregroundStyle(.white)
-                .padding(.horizontal, 14)
-                .padding(.vertical, 5)
-                .background(
-                    RoundedRectangle(cornerRadius: 5)
-                        .fill(Color(hex: "2a2a2a"))
-                        .shadow(color: Color(hex: exp.colorHex ?? "#FF8F1F").opacity(0.4), radius: 6, x: 0, y: 0)
-                )
-                .offset(x: 16, y: -14)
+            if isExample {
+                Text("Sample")
+                    .font(.custom("Lexend-Regular", size: 13))
+                    .foregroundStyle(.white)
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 5)
+                    .background(
+                        RoundedRectangle(cornerRadius: 5)
+                            .fill(Color(hex: "2a2a2a"))
+                            .shadow(color: Color(hex: exp.colorHex ?? "#FF8F1F").opacity(0.4), radius: 6, x: 0, y: 0)
+                    )
+                    .offset(x: 16, y: -14)
+            }
         }
         .padding(.top, 14)
     }
