@@ -224,7 +224,7 @@ struct HomeView: View {
 
                 // Big activity emoji — top left, partially off screen (mirrors shape-2)
                 Text(activityEmoji)
-                    .font(.custom("NotoEmoji-Regular", size: 120))
+                    .font(.system(size: 120))
                     .position(x: -5, y: 130)
 
                 // Small time-of-day emoji — top right, partially off screen (mirrors shape-3)
@@ -496,8 +496,10 @@ private struct HomeRunButton: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            Text(experience.img.isEmpty ? "🧩" : experience.img)
+            Text((experience.img.isEmpty ? "🧩" : experience.img) + "\u{FE0E}")
                 .font(.custom("NotoEmoji-Regular", size: 24))
+                .fontWeight(.black)
+                .foregroundStyle(Color(hex: experience.colorHex ?? "#FF8F1F"))
                 .padding(.top, 12)
 
             Text(experience.title)

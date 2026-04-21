@@ -157,8 +157,9 @@ struct PhotoWidgetView: View {
                     .clipped()
             } else {
                 Color(white: 0.92)
-                Text(flowHistory.experienceEmoji)
-                    .font(.system(size: 40))
+                Text(flowHistory.experienceEmoji + "\u{FE0E}")
+                    .font(.custom("NotoEmoji-Regular", size: 40))
+                    .fontWeight(.black)
             }
         }
         .frame(width: width, height: height)

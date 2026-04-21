@@ -339,8 +339,10 @@ struct FlowHistoryCard: View {
                 // Footer
                 HStack(alignment: .center, spacing: 6) {
                     if let exp = experience {
-                        Text(exp.img.isEmpty ? "" : exp.img)
-                            .font(.system(size: 14))
+                        Text(exp.img.isEmpty ? "" : exp.img + "\u{FE0E}")
+                            .font(.custom("NotoEmoji-Regular", size: 14))
+                            .fontWeight(.black)
+                            .foregroundStyle(Color(hex: exp.colorHex ?? "#FF8F1F"))
                         Text(exp.title.uppercased())
                             .font(.custom("Lexend-Regular", size: 10).weight(.semibold))
                             .foregroundStyle(Color(hex: exp.colorHex ?? "#6d6d6d").opacity(0.8))
@@ -428,8 +430,10 @@ struct FlowHistorySkeleton: View {
                 // Footer Placeholder
                 HStack(alignment: .center, spacing: 6) {
                     if let exp = experience {
-                        Text(exp.img.isEmpty ? "" : exp.img)
-                            .font(.system(size: 14))
+                        Text(exp.img.isEmpty ? "" : exp.img + "\u{FE0E}")
+                            .font(.custom("NotoEmoji-Regular", size: 14))
+                            .fontWeight(.black)
+                            .foregroundStyle(Color(hex: exp.colorHex ?? "#FF8F1F"))
                         Text(exp.title.uppercased())
                             .font(.custom("Lexend-Regular", size: 10).weight(.semibold))
                             .foregroundStyle(Color(hex: exp.colorHex ?? "#6d6d6d").opacity(0.8))

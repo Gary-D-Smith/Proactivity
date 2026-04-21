@@ -178,8 +178,9 @@ struct FlowHistoryWidgetView: View {
 
                     // 2. Content centered in that total gray area
                     HStack(spacing: 4) {
-                        Text(flowHistory.experienceEmoji)
-                            .font(.system(size: 8))
+                        Text(flowHistory.experienceEmoji + "\u{FE0E}")
+                            .font(.custom("NotoEmoji-Regular", size: 8))
+                            .fontWeight(.black)
                         
                         Text(flowHistory.experienceTitle)
                             .font(.custom("Lexend", size: family == .systemSmall ? 9 : 10))

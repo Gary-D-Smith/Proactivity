@@ -52,7 +52,7 @@ func seedDefaultExperiences(context: ModelContext) {
     // Button-triggered experiences
     let buttonExperiences: [(title: String, descrip: String, img: String, prompt: String, theme: String, widget: String?, outputLength: String)] = [
         ("Gossip Girl", "Your insider digest of trending stories and whispers around town.", "💅", "Summarize trending stories and notable social updates. Focus on what's buzzing in culture, campus, and social circles. Keep it concise and engaging.", "light", "card", "medium"),
-        ("Happening In Town", "Every Monday, get a digest of all the live music events happening around you.", "🏙️", "List all live music events happening locally this week. Include venue names, dates, times, and genres. Format as a clear, scannable list.", "vibrant", "list", "medium"),
+        ("Happening In Town", "Every Monday, get a digest of all the live music events happening around you.", "🎶", "List all live music events happening locally this week. Include venue names, dates, times, and genres. Format as a clear, scannable list.", "vibrant", "list", "medium"),
         ("Sound Scene", "Every Monday, get a digest of all the live music events happening around you.", "🎸", "Summarize key live performances and new local releases this week. Highlight standout artists and must-see shows. Include brief descriptions of what makes each event special.", "dark", "carousel", "medium")
     ]
 
@@ -60,7 +60,7 @@ func seedDefaultExperiences(context: ModelContext) {
     let intervalExperiences: [(title: String, descrip: String, img: String, prompt: String, theme: String, widget: String?, intervalMinutes: Int, contextDependencies: [String]?, outputLength: String)] = [
         ("Quick Update", "A motivational thought delivered every minute (for testing).", "💬", "Give me a one-sentence motivational thought for right now. Be creative and inspiring.", "vibrant", "card", 1, nil, "short"),
         ("Local Gem", "Discover a hidden gem near you, recommended based on your current location.", "💎", "Based on the user's current location coordinates, recommend one specific interesting local place they should visit. This could be a cafe, park, bookshop, viewpoint, gallery, or any unique spot. Include the place name, what makes it special, a brief description of the vibe, and roughly how far it might be from the user. Keep it to 3-4 sentences. Be specific and creative — avoid generic chain restaurants.", "vibrant", "map", 30, ["location", "time"], "medium"),
-        ("Weather Poem", "A short poem inspired by the weather outside right now.", "🌦️", "Write a short, evocative poem (4-8 lines) inspired by the current weather conditions at the user's location. Weave in the temperature, the time of day, and the atmospheric mood. Make it feel personal and present-tense, as if the reader is standing outside right now experiencing this weather. Do not title the poem.", "dark", "card", 30, ["weather", "time"], "medium")
+        ("Weather Poem", "A short poem inspired by the weather outside right now.", "⛅", "Write a short, evocative poem (4-8 lines) inspired by the current weather conditions at the user's location. Weave in the temperature, the time of day, and the atmospheric mood. Make it feel personal and present-tense, as if the reader is standing outside right now experiencing this weather. Do not title the poem.", "dark", "card", 30, ["weather", "time"], "medium")
     ]
     
     // All new proactive experiences (interval-triggered, category-tagged)
@@ -150,7 +150,7 @@ func seedDefaultExperiences(context: ModelContext) {
         (
             title: "Nearest Muse",
             descrip: "The closest museum, gallery, or creative space worth visiting near you.",
-            img: "🖼️",
+            img: "🎨",
             prompt: "Find the nearest museum, art gallery, creative space, or cultural venue to the user's location. Describe the current exhibition or highlights, opening hours, what makes it worth the visit for creative inspiration, and any upcoming events. Use web search to ensure the information is current.",
             theme: "vibrant", widget: "map",
             intervalMinutes: 720,
@@ -214,7 +214,7 @@ func seedDefaultExperiences(context: ModelContext) {
         (
             title: "Exercise Drop",
             descrip: "One random exercise or movement to try today.",
-            img: "🏋️",
+            img: "💪",
             prompt: "Suggest one specific, interesting exercise or movement drill to try today. It could be a strength move, mobility exercise, sport-specific drill, or an unusual bodyweight challenge. Based on the current time of day, suggest whether it's best done now or later. Include: how to perform it correctly (2-3 steps), what it trains, why it's underrated or worth trying, and a beginner modification if needed.",
             theme: "vibrant", widget: "photo",
             intervalMinutes: 480,
@@ -306,9 +306,18 @@ func seedDefaultExperiences(context: ModelContext) {
         // Update existing button experiences
         for existingExp in existingExperiences {
             if let defaultExp = buttonExperiences.first(where: { $0.title == existingExp.title }) {
+                existingExp.img = defaultExp.img
                 existingExp.triggerJSON = Data.from(TriggerSpec(type: "button"))
                 existingExp.flowJSON = Data.from(FlowSpec(prompt: defaultExp.prompt, needsWebSearch: true, outputLength: defaultExp.outputLength))
                 existingExp.colorHex = "#FFC72C" // Yellow for tools
+                existingExp.updatedAt = .now
+            }
+        }
+
+        // Update existing interval experiences
+        for existingExp in existingExperiences {
+            if let intervalExp = intervalExperiences.first(where: { $0.title == existingExp.title }) {
+                existingExp.img = intervalExp.img
                 existingExp.updatedAt = .now
             }
         }
@@ -359,6 +368,7 @@ func seedDefaultExperiences(context: ModelContext) {
         // Update existing proactive experiences (refresh prompts + output specs + colors)
         for existingExp in existingExperiences {
             if let exp = proactiveExperiences.first(where: { $0.title == existingExp.title }) {
+                existingExp.img = exp.img
                 existingExp.flowJSON = Data.from(FlowSpec(
                     prompt: exp.prompt,
                     contextDependencies: exp.contextDependencies,

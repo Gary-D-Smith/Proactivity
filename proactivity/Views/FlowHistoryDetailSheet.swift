@@ -383,8 +383,10 @@ struct FlowHistoryDetailSheet: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity)
 
             // Floating emoji
-            Text(experienceEmoji)
-                .font(.system(size: 96))
+            Text(experienceEmoji + "\u{FE0E}")
+                .font(.custom("NotoEmoji-Regular", size: 72))
+                .fontWeight(.black)
+                .foregroundStyle(Color(hex: experience?.colorHex ?? "#FF8F1F"))
                 .shadow(color: .black.opacity(0.55), radius: 16, x: 0, y: 8)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)

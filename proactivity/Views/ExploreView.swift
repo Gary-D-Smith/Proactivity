@@ -270,8 +270,10 @@ private struct ExploreCard: View {
                 .fill(Color(hex: "373737"))
         )
         .overlay(alignment: .topLeading) {
-            Text(exp.img.isEmpty ? "🧩" : exp.img)
-                .font(.custom("NotoEmoji-Regular", size: 30))
+            Text((exp.img.isEmpty ? "🧩" : exp.img) + "\u{FE0E}")
+                .font(.custom("NotoEmoji-Regular", size: 24))
+                .fontWeight(.black)
+                .foregroundStyle(Color(hex: exp.colorHex ?? "#FF8F1F"))
                 .shadow(color: .black.opacity(0.45), radius: 4, x: 0, y: 2)
                 .accessibilityHidden(true)
                 .offset(x: -6, y: -20)

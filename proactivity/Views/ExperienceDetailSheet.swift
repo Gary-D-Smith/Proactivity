@@ -175,8 +175,10 @@ struct ExperienceDetailSheet: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity)
 
             // Emoji floats above the card's top edge
-            Text(exp.img.isEmpty ? "🧩" : exp.img)
-                .font(.system(size: 96))
+            Text((exp.img.isEmpty ? "🧩" : exp.img) + "\u{FE0E}")
+                .font(.custom("NotoEmoji-Regular", size: 72))
+                .fontWeight(.black)
+                .foregroundStyle(Color(hex: exp.colorHex ?? "#FF8F1F"))
                 .shadow(color: .black.opacity(0.55), radius: 16, x: 0, y: 8)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
