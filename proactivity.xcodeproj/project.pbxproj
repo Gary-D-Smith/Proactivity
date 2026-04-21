@@ -27,6 +27,8 @@
 		EAF7CD152F5BCA8F00DA0563 /* Platypi-VariableFont_wght.ttf in Resources */ = {isa = PBXBuildFile; fileRef = EAF7CD132F5BCA8F00DA0563 /* Platypi-VariableFont_wght.ttf */; };
 		EAF7CD162F5BCA8F00DA0563 /* Platypi-Italic-VariableFont_wght.ttf in Resources */ = {isa = PBXBuildFile; fileRef = EAF7CD122F5BCA8F00DA0563 /* Platypi-Italic-VariableFont_wght.ttf */; };
 		EAF7CD172F5BCA8F00DA0563 /* Platypi-VariableFont_wght.ttf in Resources */ = {isa = PBXBuildFile; fileRef = EAF7CD132F5BCA8F00DA0563 /* Platypi-VariableFont_wght.ttf */; };
+		EAEE00012F700000000AA001 /* NotoEmoji.ttf in Resources */ = {isa = PBXBuildFile; fileRef = EAEE00002F700000000AA000 /* NotoEmoji.ttf */; };
+		EAEE00022F700000000AA002 /* NotoEmoji.ttf in Resources */ = {isa = PBXBuildFile; fileRef = EAEE00002F700000000AA000 /* NotoEmoji.ttf */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -66,6 +68,7 @@
 		EAB2F7D22EBEFEA100AC22D1 /* proactivityWidgetExtension.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = proactivityWidgetExtension.entitlements; sourceTree = "<group>"; };
 		EAF7CD122F5BCA8F00DA0563 /* Platypi-Italic-VariableFont_wght.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; path = "Platypi-Italic-VariableFont_wght.ttf"; sourceTree = "<group>"; };
 		EAF7CD132F5BCA8F00DA0563 /* Platypi-VariableFont_wght.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; path = "Platypi-VariableFont_wght.ttf"; sourceTree = "<group>"; };
+		EAEE00002F700000000AA000 /* NotoEmoji.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; path = "NotoEmoji.ttf"; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedBuildFileExceptionSet section */
@@ -175,6 +178,7 @@
 				EA7028032F594FE5003F2343 /* Lexend-BoldItalic.ttf */,
 				EA7028042F594FE5003F2343 /* Lexend-RegularItalic.ttf */,
 				EA7028052F594FE5003F2343 /* Lexend-VariableFont_wght.ttf */,
+				EAEE00002F700000000AA000 /* NotoEmoji.ttf */,
 			);
 			path = Fonts;
 			sourceTree = "<group>";
@@ -296,6 +300,7 @@
 				EAF7CD162F5BCA8F00DA0563 /* Platypi-Italic-VariableFont_wght.ttf in Resources */,
 				EAF7CD172F5BCA8F00DA0563 /* Platypi-VariableFont_wght.ttf in Resources */,
 				EA70280C2F594FE5003F2343 /* Lexend-VariableFont_wght.ttf in Resources */,
+				EAEE00012F700000000AA001 /* NotoEmoji.ttf in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -308,6 +313,7 @@
 				EA7028072F594FE5003F2343 /* Lexend-BoldItalic.ttf in Resources */,
 				EA7028082F594FE5003F2343 /* Lexend-RegularItalic.ttf in Resources */,
 				EA7028092F594FE5003F2343 /* Lexend-VariableFont_wght.ttf in Resources */,
+				EAEE00022F700000000AA002 /* NotoEmoji.ttf in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

@@ -271,7 +271,7 @@ private struct ExploreCard: View {
         )
         .overlay(alignment: .topLeading) {
             Text(exp.img.isEmpty ? "🧩" : exp.img)
-                .font(.system(size: 30))
+                .font(.custom("NotoEmoji-Regular", size: 30))
                 .shadow(color: .black.opacity(0.45), radius: 4, x: 0, y: 2)
                 .accessibilityHidden(true)
                 .offset(x: -6, y: -20)
