@@ -100,7 +100,7 @@ struct HomeView: View {
         case 5..<12: return "Good Morning,"
         case 12..<17: return "Good Afternoon,"
         case 17..<21: return "Good Evening,"
-        default: return "Good Night,"
+        default: return "Good Evening,"
         }
     }
 

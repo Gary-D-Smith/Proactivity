@@ -68,6 +68,7 @@ struct MapPinWidgetView: View {
                 if !displayTitle.isEmpty {
                     Text(displayTitle)
                         .font(.custom("Platypi", size: 8).italic().weight(.medium))
+                        .multilineTextAlignment(.center)
                         .padding(.horizontal, 8)
                         .padding(.vertical, 3)
                         .background(Color(white: 0.94))

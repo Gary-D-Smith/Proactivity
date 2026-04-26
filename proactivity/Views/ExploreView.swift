@@ -131,7 +131,7 @@ struct ExploreView: View {
         }
         .frame(maxWidth: .infinity)
         .padding(.top, 72)
-        .padding(.bottom, 32)
+        .padding(.bottom, 52)
     }
 
     // MARK: - Divider
@@ -195,13 +195,22 @@ struct ExploreView: View {
                 .padding(.vertical, 60)
                 .frame(maxWidth: .infinity)
             } else {
-                ForEach(Self.categoryOrder, id: \.label) { section in
+                ForEach(Array(Self.categoryOrder.enumerated()), id: \.element.label) { idx, section in
                     let filtered = experiences.filter { $0.category == section.key }
                     if !filtered.isEmpty {
                         // Section header
                         HStack(spacing: 10) {
                             Rectangle()
-                                .fill(Color(hex: colorForCategory(section.key)).opacity(0.5))
+                                .fill(
+                                    LinearGradient(
+                                        stops: [
+                                            .init(color: .clear, location: 0.0),
+                                            .init(color: Color(hex: colorForCategory(section.key)).opacity(0.85), location: 1.0)
+                                        ],
+                                        startPoint: .leading,
+                                        endPoint: .trailing
+                                    )
+                                )
                                 .frame(height: 1)
                             Text(section.label.uppercased())
                                 .font(.custom("Lexend-Regular", size: 12).weight(.semibold))
@@ -209,11 +218,20 @@ struct ExploreView: View {
                                 .tracking(2)
                                 .fixedSize()
                             Rectangle()
-                                .fill(Color(hex: colorForCategory(section.key)).opacity(0.5))
+                                .fill(
+                                    LinearGradient(
+                                        stops: [
+                                            .init(color: Color(hex: colorForCategory(section.key)).opacity(0.5), location: 0.0),
+                                            .init(color: .clear, location: 1.0)
+                                        ],
+                                        startPoint: .leading,
+                                        endPoint: .trailing
+                                    )
+                                )
                                 .frame(height: 1)
                         }
                         .padding(.horizontal, 34)
-                        .padding(.top, 28)
+                        .padding(.top, idx == 0 ? 10 : 28)
                         .padding(.bottom, 4)
 
                         ForEach(filtered) { exp in
@@ -249,45 +267,70 @@ private struct ExploreCard: View {
         userService.isPaused
     }
 
-    var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text(exp.title)
-                .font(.custom("Lexend-Regular", size: 22))
-                .fontWeight(.medium)
-                .foregroundStyle(.white)
-                .multilineTextAlignment(.leading)
-                .fixedSize(horizontal: false, vertical: true)
+    private var categoryColor: Color {
+        Color(hex: exp.colorHex ?? "#FF8F1F")
+    }
 
-            Text(exp.descrip)
-                .font(.custom("Lexend-Regular", size: 15))
-                .foregroundStyle(Color(hex: "c0c0c0"))
-                .lineSpacing(2)
-                .lineLimit(2)
-                .multilineTextAlignment(.leading)
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(.leading, 20)
-        .padding(.trailing, 44)
-        .padding(.top, 18)
-        .padding(.bottom, 22)
-        .background(
-            RoundedRectangle(cornerRadius: 17, style: .continuous)
-                .fill(Color(hex: "373737"))
-        )
-        .overlay(alignment: .topLeading) {
-            Text((exp.img.isEmpty ? "🧩" : exp.img) + "\u{FE0E}")
-                .font(.custom("NotoEmoji-Regular", size: 24))
-                .fontWeight(.black)
-                .foregroundStyle(Color(hex: exp.colorHex ?? "#FF8F1F"))
-                .shadow(color: .black.opacity(0.45), radius: 4, x: 0, y: 2)
-                .accessibilityHidden(true)
-                .offset(x: -6, y: -20)
-        }
-        .overlay(alignment: .trailing) {
-            Image(systemName: "chevron.right")
-                .font(.system(size: 20, weight: .medium))
-                .foregroundStyle(Color.white.opacity(0.35))
-                .padding(.trailing, 16)
+    var body: some View {
+        ZStack(alignment: .leading) {
+            // Card rectangle — shifted right so the icon overlaps the left edge
+            HStack(spacing: 0) {
+                // Reserve space for the portion of the icon that sits inside the card
+                Color.clear.frame(width: 52)
+
+                // Title + description
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(exp.title)
+                        .font(.custom("Lexend-Regular", size: 17))
+                        .fontWeight(.medium)
+                        .foregroundStyle(.white)
+                        .multilineTextAlignment(.leading)
+                        .fixedSize(horizontal: false, vertical: true)
+
+                    Text(exp.descrip)
+                        .font(.custom("Lexend-Regular", size: 13))
+                        .foregroundStyle(Color(hex: "9a9a9a"))
+                        .lineSpacing(2)
+                        .lineLimit(2)
+                        .multilineTextAlignment(.leading)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+
+                // Chevron
+                Image(systemName: "chevron.right")
+                    .font(.system(size: 16, weight: .medium))
+                    .foregroundStyle(Color.white.opacity(0.35))
+                    .padding(.leading, 12)
+                    .padding(.trailing, 12)
+            }
+            .padding(.vertical, 20)
+            .background(
+                RoundedRectangle(cornerRadius: 17, style: .continuous)
+                    .fill(Color(hex: "373737"))
+            )
+            .padding(.leading, 40) // card starts here, icon overlaps from left
+
+            // Icon circle — sits to the left, half overlapping the card
+            ZStack {
+                Circle()
+                    .fill(Color(hex: "303030"))
+                    .frame(width: 76, height: 76)
+                Circle()
+                    .fill(
+                        RadialGradient(
+                            colors: [categoryColor.opacity(0.10), categoryColor.opacity(0)],
+                            center: .center,
+                            startRadius: 4,
+                            endRadius: 38
+                        )
+                    )
+                    .blendMode(.plusLighter)
+                    .frame(width: 76, height: 76)
+                Text((exp.img.isEmpty ? "🧩" : exp.img) + "\u{FE0E}")
+                    .font(.custom("NotoEmoji-Regular", size: 32))
+                    .foregroundStyle(categoryColor)
+                    .accessibilityHidden(true)
+            }
         }
         .overlay(alignment: .bottomTrailing) {
             ZStack {
@@ -332,10 +375,10 @@ private struct ExploreCard: View {
                 }
             }
         }
-        .padding(.horizontal, 34)
-        .padding(.top, 24)
-        .padding(.bottom, 26)
-        .contentShape(RoundedRectangle(cornerRadius: 17, style: .continuous))
+        .padding(.leading, 20)
+        .padding(.trailing, 36)
+        .padding(.vertical, 9)
+        .contentShape(Rectangle())
         .onTapGesture { onTap() }
         .accessibilityLabel(isEnabled ? "Disable \(exp.title)" : "Enable \(exp.title)")
     }
