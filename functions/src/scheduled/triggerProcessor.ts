@@ -12,6 +12,7 @@ import {
   TriggerContext,
 } from "../models/types";
 import { triggerEngine } from "../services/triggerEngine";
+import { contextResolver } from "../services/contextResolver";
 import { anthropicService } from "../services/anthropic";
 import { pushService } from "../services/pushService";
 import { searchImage } from "../services/imageSearch";
@@ -86,6 +87,22 @@ async function processUserTriggers(
   const currentTime = new Date();
   const triggeredExperiences: string[] = [];
 
+  // Resolve shared user context once (detects location changes, fetches weather)
+  const allDeps = new Set<"location" | "weather" | "time">();
+  for (const experienceId of user.enabledExperienceIds) {
+    const experience = experiencesMap.get(experienceId);
+    if (experience?.contextDependencies) {
+      for (const dep of experience.contextDependencies) {
+        allDeps.add(dep as "location" | "weather" | "time");
+      }
+    }
+  }
+  const resolvedCtx = await contextResolver.resolve(
+    userId,
+    Array.from(allDeps),
+    user.timezone || "UTC"
+  );
+
   for (const experienceId of user.enabledExperienceIds) {
     const experience = experiencesMap.get(experienceId);
     if (!experience) {
@@ -110,7 +127,14 @@ async function processUserTriggers(
       const context: TriggerContext = {
         currentTime,
         lastRunTime: state?.lastRunTime?.toDate(),
-        // Weather data would be fetched here if needed
+        locationChanged: resolvedCtx.locationChanged,
+        weatherData: resolvedCtx.weather
+          ? {
+              condition: resolvedCtx.weather.description,
+              temperature: resolvedCtx.weather.temperature,
+              humidity: resolvedCtx.weather.humidity,
+            }
+          : undefined,
       };
 
       // Check if trigger condition is met

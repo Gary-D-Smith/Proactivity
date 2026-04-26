@@ -3,7 +3,7 @@
  */
 
 // Trigger configuration types
-export type TriggerType = "interval" | "time" | "weather";
+export type TriggerType = "interval" | "time" | "weather" | "location_change";
 
 export interface IntervalTriggerConfig {
   type: "interval";
@@ -25,10 +25,16 @@ export interface WeatherTriggerConfig {
   };
 }
 
+export interface LocationChangeTriggerConfig {
+  type: "location_change";
+  distanceThresholdMiles?: number; // default 1.0
+}
+
 export type TriggerConfig =
   | IntervalTriggerConfig
   | TimeTriggerConfig
-  | WeatherTriggerConfig;
+  | WeatherTriggerConfig
+  | LocationChangeTriggerConfig;
 
 // Context dependency types
 export type ContextDependency = "location" | "weather" | "time";
@@ -40,6 +46,12 @@ export interface UserContextDoc {
     longitude: number;
     updatedAt: FirebaseFirestore.Timestamp;
   };
+  lastKnownLocation?: {
+    latitude: number;
+    longitude: number;
+    updatedAt: FirebaseFirestore.Timestamp;
+  };
+  lastLocationChangeTriggerAt?: FirebaseFirestore.Timestamp;
   updatedAt: FirebaseFirestore.Timestamp;
 }
 
@@ -65,6 +77,11 @@ export interface ResolvedContext {
     localTime: string;
     timezone: string;
     dayOfWeek: string;
+  };
+  locationChanged?: boolean;
+  previousLocation?: {
+    latitude: number;
+    longitude: number;
   };
 }
 
@@ -183,4 +200,5 @@ export interface TriggerContext {
     temperature: number;
     humidity: number;
   };
+  locationChanged?: boolean;
 }

@@ -457,6 +457,9 @@ final class FirebaseService {
             let sample = doc["sampleOutput"] as? String
 
             if let exp = byID[normalizedID] {
+                exp.title = doc["title"] as? String ?? exp.title
+                exp.descrip = doc["description"] as? String ?? exp.descrip
+                exp.img = doc["emoji"] as? String ?? exp.img
                 exp.sampleOutput = sample
                 exp.flowJSON = Data.from(flowSpec)
                 exp.outputSpecsJSON = Data.from(outputSpec)

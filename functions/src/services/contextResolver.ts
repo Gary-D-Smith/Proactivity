@@ -10,10 +10,13 @@ import {
   UserContextDoc,
 } from "../models/types";
 import { weatherService } from "./weatherService";
+import { haversineDistanceMiles } from "../utils/geo";
 
 const getDb = () => admin.firestore();
 
 const STALENESS_THRESHOLD_MS = 2 * 60 * 60 * 1000; // 2 hours
+const LOCATION_CHANGE_COOLDOWN_MS = 4 * 60 * 60 * 1000; // 4 hours
+const LOCATION_CHANGE_THRESHOLD_MILES = 1.0;
 
 export class ContextResolver {
   async resolve(
@@ -102,6 +105,72 @@ export class ContextResolver {
           weekday: "long",
         }),
       };
+    }
+
+    // Detect location change (always computed when location is available)
+    if (userContext?.location) {
+      const current = userContext.location;
+      const last = userContext.lastKnownLocation;
+
+      if (last) {
+        const distanceMiles = haversineDistanceMiles(
+          last.latitude,
+          last.longitude,
+          current.latitude,
+          current.longitude
+        );
+
+        if (distanceMiles >= LOCATION_CHANGE_THRESHOLD_MILES) {
+          // Check cooldown — don't re-flag within 4 hours of last location-change trigger
+          const lastTriggerAt = userContext.lastLocationChangeTriggerAt;
+          const cooldownExpired =
+            !lastTriggerAt ||
+            Date.now() - lastTriggerAt.toDate().getTime() >= LOCATION_CHANGE_COOLDOWN_MS;
+
+          if (cooldownExpired) {
+            resolved.locationChanged = true;
+            resolved.previousLocation = {
+              latitude: last.latitude,
+              longitude: last.longitude,
+            };
+
+            // Persist new lastKnownLocation + cooldown timestamp
+            await getDb()
+              .collection("users")
+              .doc(userId)
+              .collection("context")
+              .doc("latest")
+              .set(
+                {
+                  lastKnownLocation: {
+                    latitude: current.latitude,
+                    longitude: current.longitude,
+                    updatedAt: current.updatedAt,
+                  },
+                  lastLocationChangeTriggerAt: admin.firestore.Timestamp.now(),
+                },
+                { merge: true }
+              );
+          }
+        }
+      } else {
+        // First time we have a location — initialize lastKnownLocation
+        await getDb()
+          .collection("users")
+          .doc(userId)
+          .collection("context")
+          .doc("latest")
+          .set(
+            {
+              lastKnownLocation: {
+                latitude: current.latitude,
+                longitude: current.longitude,
+                updatedAt: current.updatedAt,
+              },
+            },
+            { merge: true }
+          );
+      }
     }
 
     return resolved;

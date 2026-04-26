@@ -132,8 +132,12 @@ class UserService {
             try await firebase.updateEnabledExperiences(user.enabledExperienceIDs)
             print("[UserService] Successfully synced enabled experiences to Firebase")
 
-            // Run immediately on enable so user sees a result right away
-            if isNowEnabled {
+            // Run immediately on enable so user sees a result right away.
+            // Skip for condition-based triggers (weather, location_change) — those should
+            // only fire when real-world conditions are actually met.
+            if isNowEnabled, let exp = experience,
+               let triggerSpec = try? JSONDecoder().decode(TriggerSpec.self, from: exp.triggerJSON),
+               triggerSpec.type != "weather" && triggerSpec.type != "location_change" {
                 print("[UserService] Triggering immediate run for newly enabled experience")
                 try await firebase.runExperienceNow(experienceId: experienceID.uuidString)
             }

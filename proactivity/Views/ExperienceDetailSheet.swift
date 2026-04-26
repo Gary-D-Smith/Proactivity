@@ -46,6 +46,7 @@ struct ExperienceDetailSheet: View {
             return "every \(mins) min"
         case "time": return "every morning"
         case "weather": return "weather triggered"
+        case "location_change": return "location triggered"
         default: return "scheduled"
         }
     }
@@ -57,6 +58,7 @@ struct ExperienceDetailSheet: View {
         switch spec.type {
         case "button": return "hand.tap"
         case "weather": return "cloud.rain"
+        case "location_change": return "location"
         default: return "clock"
         }
     }

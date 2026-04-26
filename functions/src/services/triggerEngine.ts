@@ -9,6 +9,7 @@ import {
   IntervalTriggerConfig,
   TimeTriggerConfig,
   WeatherTriggerConfig,
+  LocationChangeTriggerConfig,
 } from "../models/types";
 
 export class TriggerEngine {
@@ -26,6 +27,8 @@ export class TriggerEngine {
         return this.evaluateTimeTrigger(config, context);
       case "weather":
         return this.evaluateWeatherTrigger(config, context);
+      case "location_change":
+        return this.evaluateLocationChangeTrigger(config, context);
       default:
         console.warn(`Unknown trigger type: ${(config as TriggerConfig).type}`);
         return false;
@@ -148,6 +151,16 @@ export class TriggerEngine {
   }
 
   /**
+   * Location change trigger: fire when user has moved beyond the threshold
+   */
+  private evaluateLocationChangeTrigger(
+    _config: LocationChangeTriggerConfig,
+    context: TriggerContext
+  ): boolean {
+    return context.locationChanged === true;
+  }
+
+  /**
    * Get the next expected trigger time for an experience
    * Useful for UI display
    */
@@ -183,7 +196,8 @@ export class TriggerEngine {
         return next;
       }
       case "weather":
-        // Weather triggers are condition-based, no predictable next time
+      case "location_change":
+        // Condition-based triggers have no predictable next time
         return null;
       default:
         return null;
