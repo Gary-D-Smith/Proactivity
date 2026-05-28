@@ -53,6 +53,17 @@ async function executeExperienceForUser(
 ): Promise<void> {
   console.log(`Executing experience trigger: ${experienceId} for user: ${userId}`);
 
+  // Check global kill-switch
+  const configDoc = await db.collection("config").doc("global").get();
+  const experiencesEnabled = configDoc.exists ? configDoc.data()?.experiencesEnabled !== false : true;
+  if (!experiencesEnabled) {
+    console.log(`Experiences globally disabled, skipping execution for ${experienceId}`);
+    // Ensure the result doc is not left in a processing state so the app stops loading
+    const resultRef = db.collection("userResults").doc(userId).collection("latest").doc(experienceId);
+    await resultRef.set({ processingState: "completed" }, { merge: true });
+    return;
+  }
+
   // Get user data
   const userDoc = await db.collection("users").doc(userId).get();
   if (!userDoc.exists) {
@@ -609,6 +620,21 @@ export const refreshExperienceImage = onCall<{
   }
 
   return { success: !!newImagePath, imagePath: newImagePath ?? null };
+});
+
+/**
+ * Callable function - Toggle global kill-switch for all experience executions
+ */
+export const setGlobalConfig = onCall<{
+  experiencesEnabled: boolean;
+}>(async (request) => {
+  const { experiencesEnabled } = request.data;
+  if (typeof experiencesEnabled !== "boolean") {
+    throw new HttpsError("invalid-argument", "experiencesEnabled must be a boolean");
+  }
+  await db.collection("config").doc("global").set({ experiencesEnabled }, { merge: true });
+  console.log(`Global config updated: experiencesEnabled=${experiencesEnabled}`);
+  return { success: true, experiencesEnabled };
 });
 
 /**

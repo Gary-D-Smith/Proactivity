@@ -158,10 +158,10 @@ function getOutputTool(widgetType?: string) {
 
 function getLengthInstruction(outputLength?: string): string {
   switch (outputLength) {
-    case "short":  return "Keep your message field to 1-2 sentences maximum.";
-    case "medium": return "Keep your message field to one short paragraph (3-5 sentences) maximum.";
-    case "long":   return "Your message field can be up to 3 paragraphs.";
-    default:       return "Keep your message field to one short paragraph (3-5 sentences) maximum.";
+    case "short":  return "Keep your message field to 1-2 sentences maximum. Be punchy and direct.";
+    case "medium": return "Keep your message field to 2-3 sentences maximum. No preamble, no filler.";
+    case "long":   return "Keep your message field to one short paragraph (4-5 sentences) maximum.";
+    default:       return "Keep your message field to 2-3 sentences maximum. No preamble, no filler.";
   }
 }
 

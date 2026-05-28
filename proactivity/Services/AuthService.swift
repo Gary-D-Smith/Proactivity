@@ -180,12 +180,22 @@ class AuthService {
         isLoading = true
         defer { isLoading = false }
         
-        // 1. Delete Firestore Document
-        try await Firestore.firestore().collection("users").document(uid).delete()
-        
-        // 2. Delete Auth Account
+        let db = Firestore.firestore()
+
+        // 1. Delete Firestore user document
+        try await db.collection("users").document(uid).delete()
+
+        // 1b. Delete userResults subcollection (userResults/{uid}/latest/*)
+        let latestDocs = try await db.collection("userResults").document(uid).collection("latest").getDocuments()
+        let batch = db.batch()
+        latestDocs.documents.forEach { batch.deleteDocument($0.reference) }
+        try await batch.commit()
+        try await db.collection("userResults").document(uid).delete()
+
+        // 2. Delete Auth Account and sign out local session
         try await user.delete()
-        
+        try Auth.auth().signOut()
+
         // 3. Clean up local state
         clearLocalUsers()
         isAuthenticated = false

@@ -4,6 +4,96 @@
 //
 
 import SwiftUI
+import UIKit
+
+// MARK: - OTP TextField (UIViewRepresentable)
+// SwiftUI's TextField binding isn't always notified when UIKit's autofill
+// mechanism pastes the OTP code directly into the underlying UITextField.
+// This wrapper listens to textDidChangeNotification to keep the binding in sync.
+
+struct OTPTextField: UIViewRepresentable {
+    @Binding var text: String
+    var onCommit: (() -> Void)?
+
+    func makeUIView(context: Context) -> UITextField {
+        let field = UITextField()
+        field.keyboardType = .numberPad
+        field.textContentType = .oneTimeCode
+        field.textAlignment = .center
+        field.textColor = .white
+        field.tintColor = UIColor(Color.brand)
+        field.font = UIFont(name: "Lexend-Regular", size: 22)?.withWeight(.medium)
+            ?? UIFont.monospacedDigitSystemFont(ofSize: 22, weight: .medium)
+        field.attributedPlaceholder = NSAttributedString(
+            string: "000000",
+            attributes: [.foregroundColor: UIColor(white: 1, alpha: 0.25)]
+        )
+        field.delegate = context.coordinator
+        field.addTarget(context.coordinator, action: #selector(Coordinator.textChanged(_:)), for: .editingChanged)
+        NotificationCenter.default.addObserver(
+            context.coordinator,
+            selector: #selector(Coordinator.textChanged(_:)),
+            name: UITextField.textDidChangeNotification,
+            object: field
+        )
+        field.becomeFirstResponder()
+        return field
+    }
+
+    func updateUIView(_ uiView: UITextField, context: Context) {
+        // Don't overwrite text while the field is active — autofill sets text
+        // directly on the UITextField, and a synchronous SwiftUI re-render can
+        // race and reset it to the old binding value before the state settles.
+        if !uiView.isFirstResponder && uiView.text != text {
+            uiView.text = text
+        }
+    }
+
+    func makeCoordinator() -> Coordinator {
+        Coordinator(text: $text, onCommit: onCommit)
+    }
+
+    class Coordinator: NSObject, UITextFieldDelegate {
+        @Binding var text: String
+        var onCommit: (() -> Void)?
+
+        init(text: Binding<String>, onCommit: (() -> Void)?) {
+            _text = text
+            self.onCommit = onCommit
+        }
+
+        @objc func textChanged(_ sender: Any) {
+            let field: UITextField
+            if let tf = sender as? UITextField {
+                field = tf
+            } else if let note = sender as? Notification, let tf = note.object as? UITextField {
+                field = tf
+            } else { return }
+
+            let filtered = (field.text ?? "").filter(\.isNumber)
+            let capped = String(filtered.prefix(6))
+            if text != capped { text = capped }
+            if field.text != capped { field.text = capped }
+            if capped.count == 6 { onCommit?() }
+        }
+
+        func textField(_ textField: UITextField, shouldChangeCharactersIn range: NSRange, replacementString string: String) -> Bool {
+            let current = textField.text ?? ""
+            guard let swiftRange = Range(range, in: current) else { return true }
+            let proposed = current.replacingCharacters(in: swiftRange, with: string).filter(\.isNumber)
+            return proposed.count <= 6
+        }
+    }
+}
+
+private extension UIFont {
+    func withWeight(_ weight: UIFont.Weight) -> UIFont {
+        let descriptor = fontDescriptor.addingAttributes([.traits: [UIFontDescriptor.TraitKey.weight: weight]])
+        return UIFont(descriptor: descriptor, size: pointSize)
+    }
+}
+
+// MARK: - SMSCodeView
 
 struct SMSCodeView: View {
     @Environment(AuthService.self) private var authService
@@ -85,19 +175,12 @@ struct SMSCodeView: View {
                 .foregroundStyle(Color(hex: "6d6d6d"))
                 .tracking(2)
 
-            TextField("000000", text: $code)
-                .font(.custom("Lexend-Regular", size: 22).weight(.medium))
-                .foregroundStyle(.white)
-                .tint(Color.brand)
-                .keyboardType(.numberPad)
-                .tracking(8)
-                .multilineTextAlignment(.center)
-                .padding(.horizontal, 16)
-                .padding(.vertical, 14)
-                .background(Color(hex: "2c2c2c"), in: RoundedRectangle(cornerRadius: 13, style: .continuous))
-                .onChange(of: code) { _, newValue in
-                    if newValue.count > 6 { code = String(newValue.prefix(6)) }
-                }
+            OTPTextField(text: $code) {
+                Task { await verify() }
+            }
+            .frame(height: 52)
+            .padding(.horizontal, 16)
+            .background(Color(hex: "2c2c2c"), in: RoundedRectangle(cornerRadius: 13, style: .continuous))
         }
     }
 
@@ -155,7 +238,6 @@ struct SMSCodeView: View {
             if isNewUser {
                 navigateToProfile = true
             }
-            // Existing user: AuthRootView observes isAuthenticated and switches to TabBar
         } catch {
             authService.errorMessage = error.localizedDescription
             code = ""
