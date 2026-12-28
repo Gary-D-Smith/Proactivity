@@ -9,6 +9,12 @@ service firebase.storage {
       allow write: if false;
     }
 
+    // Photos the backend saves for a user's results
+    match /experience-images/{userId}/{allPaths=**} {
+      allow read: if request.auth != null && request.auth.uid == userId;
+      allow write: if false;
+    }
+
     // Shared experience assets (if any)
     match /experiences/{experienceId}/{allPaths=**} {
       allow read: if request.auth != null;

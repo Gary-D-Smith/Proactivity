@@ -25,14 +25,18 @@ struct proactivityApp: App {
         do {
             return try ModelContainer(for: schema, configurations: [modelConfiguration])
         } catch {
-            // Handle schema migration issues during development
             print("ModelContainer creation failed, attempting to reset: \(error)")
 
-            // Try to delete the existing store and create a new one
-            let url = URL.applicationSupportDirectory.appending(path: "default.store")
-            if FileManager.default.fileExists(atPath: url.path) {
-                try? FileManager.default.removeItem(at: url)
-                print("Removed existing data store for schema update")
+            // Set the old store aside, rather than deleting it, so its data can be recovered
+            let suffix = ".backup-\(Int(Date().timeIntervalSince1970))"
+            for part in ["", "-wal", "-shm"] {
+                let path = modelConfiguration.url.path + part
+                guard FileManager.default.fileExists(atPath: path) else { continue }
+                do {
+                    try FileManager.default.moveItem(atPath: path, toPath: path + suffix)
+                } catch {
+                    print("Could not back up \(path): \(error)")
+                }
             }
 
             // Try again
@@ -137,8 +141,12 @@ struct proactivityApp: App {
             location.configure(userId: userId)
             location.requestPermission()
             self.locationService = location
-            await location.updateAndPushContext()
+            // Not awaited: launch shouldn't wait for a location fix
+            Task { await location.updateAndPushContext() }
             location.startPeriodicUpdates()
+
+            // Tell the server about a pause that was only saved on this device
+            if userSvc.isPaused { userSvc.syncPauseState() }
         }
 
         // Pull experience definitions from Firestore into local SwiftData
@@ -191,6 +199,7 @@ struct proactivityApp: App {
         guard let uid else {
             locationService?.stopPeriodicUpdates()
             locationService = nil
+            processingStateService.stopAllListeners()
             return
         }
 

@@ -70,55 +70,7 @@ final class FirebaseService {
         }
     }
 
-    // MARK: - Experience Sync
-
-    /// Sync an experience to Firestore
-    func syncExperience(_ experience: Experience) async throws {
-        // Decode trigger config from experience
-        guard let triggerData = try? JSONDecoder().decode(TriggerSpec.self, from: experience.triggerJSON) else {
-            throw FirebaseServiceError.invalidData
-        }
-
-        // Convert to server format
-        let triggerConfig = convertTriggerSpec(triggerData)
-
-        // Decode flow metadata
-        let flowSpec = try? JSONDecoder().decode(FlowSpec.self, from: experience.flowJSON)
-        let contextDeps = flowSpec?.contextDependencies ?? []
-        let needsWebSearch = flowSpec?.needsWebSearch ?? false
-        let outputLength = flowSpec?.outputLength ?? "medium"
-
-        // Decode widget type from outputSpecsJSON
-        let outputSpec = try? JSONDecoder().decode(OutputSpec.self, from: experience.outputSpecsJSON)
-        var outputSpecMap: [String: Any] = ["style": outputSpec?.theme ?? "basic"]
-        if let widget = outputSpec?.widget {
-            outputSpecMap["widget"] = widget
-        }
-
-        let functions = Functions.functions()
-        var data: [String: Any] = [
-            "experienceId": experience.experience_ID.uuidString,
-            "title": experience.title,
-            "description": experience.descrip,
-            "emoji": experience.img,
-            "prompt": decodeFlowPrompt(experience.flowJSON),
-            "triggerConfig": triggerConfig,
-            "contextDependencies": contextDeps,
-            "needsWebSearch": needsWebSearch,
-            "outputLength": outputLength,
-            "outputSpec": outputSpecMap
-        ]
-        if let sample = experience.sampleOutput {
-            data["sampleOutput"] = sample
-        }
-
-        do {
-            _ = try await functions.httpsCallable("syncExperience").call(data)
-        } catch {
-            print("Error syncing experience: \(error)")
-            throw error
-        }
-    }
+    // MARK: - Enabled Experiences
 
     /// Update enabled experiences on server
     func updateEnabledExperiences(_ experienceIds: [UUID]) async throws {
@@ -217,7 +169,9 @@ final class FirebaseService {
         ]
 
         do {
-            _ = try await functions.httpsCallable("runExperienceNow").call(data)
+            let callable = functions.httpsCallable("runExperienceNow")
+            callable.timeoutInterval = 300 // web searches can take a few minutes
+            _ = try await callable.call(data)
             print("[FirebaseService] Successfully triggered immediate run")
         } catch {
             print("[FirebaseService] ERROR running experience now: \(error)")
@@ -427,7 +381,14 @@ final class FirebaseService {
     /// Creates missing experiences and updates existing ones (sampleOutput, prompts, etc).
     func fetchAndApplyExperiences() async throws {
         let snapshot = try await Firestore.firestore().collection("experiences").getDocuments()
-        let docs = snapshot.documents.map { $0.data() }
+        // Older app versions left uppercase copies of some experiences. Sorting puts the
+        // original lowercase document last, so it is the one that is kept.
+        let docs = Array(Dictionary(
+            snapshot.documents
+                .sorted { $0.documentID < $1.documentID }
+                .map { ($0.documentID.uppercased(), $0.data()) },
+            uniquingKeysWith: { _, original in original }
+        ).values)
         guard !docs.isEmpty else { return }
 
         let existing = (try? modelContext.fetch(FetchDescriptor<Experience>())) ?? []
@@ -493,37 +454,6 @@ final class FirebaseService {
 
         try? modelContext.save()
         print("[Firebase] Applied \(docs.count) experiences from Firestore")
-    }
-
-    // MARK: - Helper Methods
-
-    private func convertTriggerSpec(_ spec: TriggerSpec) -> [String: Any] {
-        var config: [String: Any] = ["type": spec.type]
-
-        switch spec.type {
-        case "interval":
-            config["intervalMinutes"] = spec.intervalMinutes ?? 1
-        case "time":
-            if let time = spec.time {
-                config["cronExpression"] = time
-                config["timezone"] = TimeZone.current.identifier
-            }
-        default:
-            break // "button" type needs no additional config
-        }
-
-        return config
-    }
-
-    private func decodeFlowPrompt(_ flowJSON: Data) -> String {
-        struct FlowSpec: Codable {
-            let prompt: String
-        }
-
-        if let spec = try? JSONDecoder().decode(FlowSpec.self, from: flowJSON) {
-            return spec.prompt
-        }
-        return ""
     }
 }
 

@@ -117,34 +117,36 @@ export class TriggerEngine {
       return false;
     }
 
-    const currentCondition = context.weatherData.condition.toLowerCase();
+    const current = context.weatherData.condition;
+    const previous = context.previousWeatherCondition;
 
-    switch (config.condition) {
+    if (config.condition === "any_change") {
+      // The first reading is only a baseline
+      return previous !== undefined && previous !== current;
+    }
+
+    // Fire when the condition starts, not on every check while it lasts
+    return (
+      this.matchesWeather(config.condition, current) &&
+      !(previous !== undefined && this.matchesWeather(config.condition, previous))
+    );
+  }
+
+  private matchesWeather(
+    wanted: WeatherTriggerConfig["condition"],
+    description: string
+  ): boolean {
+    const text = description.toLowerCase();
+    switch (wanted) {
       case "rain":
-        return (
-          currentCondition.includes("rain") ||
-          currentCondition.includes("drizzle") ||
-          currentCondition.includes("shower")
-        );
+        return ["rain", "drizzle", "shower", "thunderstorm"].some((w) => text.includes(w)) &&
+          !text.includes("snow");
       case "snow":
-        return (
-          currentCondition.includes("snow") ||
-          currentCondition.includes("sleet")
-        );
+        return text.includes("snow") || text.includes("sleet");
       case "clear":
-        return (
-          currentCondition.includes("clear") ||
-          currentCondition.includes("sunny")
-        );
+        return text.includes("clear") || text.includes("sunny");
       case "cloudy":
-        return (
-          currentCondition.includes("cloud") ||
-          currentCondition.includes("overcast")
-        );
-      case "any_change":
-        // Would need to compare with previous weather state
-        // For MVP, trigger on any weather data update
-        return true;
+        return text.includes("cloud") || text.includes("overcast");
       default:
         return false;
     }

@@ -24,6 +24,7 @@ private enum HomeSheet: Identifiable {
 
 struct HomeView: View {
     @Environment(\.modelContext) private var modelContext
+    @Environment(AuthService.self) private var authService
     @Environment(UserService.self) private var userService
     @Environment(FlowHistoryService.self) private var flowHistoryService
     @Environment(\.firebaseService) private var firebaseService
@@ -38,6 +39,7 @@ struct HomeView: View {
     /// Maps experience ID → the FlowHistory that just arrived, used to cross-fade card over skeleton.
     @State private var fadingInCards: [UUID: FlowHistory] = [:]
     @State private var lastRefreshDate = Date()
+    @State private var runErrorMessage: String?
     @Binding var deepLinkFlowHistoryID: UUID?
 
     init(deepLinkFlowHistoryID: Binding<UUID?> = .constant(nil)) {
@@ -61,9 +63,10 @@ struct HomeView: View {
     }
 
     private func startProcessingListeners() {
-        guard let userId = userService.currentUser?.userID else { return }
+        // Results are stored under the Firebase sign-in ID, not the local user ID
+        guard let userId = authService.currentFirebaseUID else { return }
         for exp in enabledExperiences {
-            processingStateService.listenToExperienceState(userId: userId.uuidString, experienceId: exp.experience_ID.uuidString)
+            processingStateService.listenToExperienceState(userId: userId, experienceId: exp.experience_ID.uuidString)
         }
     }
 
@@ -176,11 +179,23 @@ struct HomeView: View {
                 ExperienceDetailSheet(exp: exp)
             }
         }
+        .alert(
+            "Couldn't run that experience",
+            isPresented: Binding(
+                get: { runErrorMessage != nil },
+                set: { if !$0 { runErrorMessage = nil } }
+            )
+        ) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text(runErrorMessage ?? "")
+        }
         .onAppear {
             startProcessingListeners()
             syncLoadingSlotsFromProcessing()
         }
         .onChange(of: enabledExperiences.count) { startProcessingListeners() }
+        .onChange(of: authService.currentFirebaseUID) { startProcessingListeners() }
         .onChange(of: processingExperienceIDs) { oldIDs, newIDs in
             // Add newly processing experiences as slots
             let added = newIDs.subtracting(oldIDs)
@@ -191,6 +206,7 @@ struct HomeView: View {
             let removed = oldIDs.subtracting(newIDs)
             for id in removed where loadingSlotIDs.contains(id) {
                 triggerFadeIn(for: id)
+                Task { await finishLoadingSlot(for: id) }
             }
         }
         .onChange(of: userFlowHistory) { oldHistory, newHistory in
@@ -339,7 +355,10 @@ struct HomeView: View {
                                             guard let fb = localFirebase else { return }
                                             try await fb.runExperienceNow(experienceId: exp.experience_ID.uuidString)
                                             // Push notification will trigger fetchLatestResults — no need to call it here too
-                                        } catch { }
+                                        } catch {
+                                            print("[HomeView] Run failed: \(error)")
+                                            runErrorMessage = error.localizedDescription
+                                        }
                                     }
                                 },
                                 onCardTap: {
@@ -453,6 +472,16 @@ struct HomeView: View {
     private func clearFlowHistory() {
         guard let userID = userService.currentUser?.userID else { return }
         flowHistoryService.deleteAllHistoryForUser(userID)
+    }
+
+    /// Fetches the result of a run that just ended, then clears its slot even if
+    /// the run failed, so the skeleton never stays on screen.
+    private func finishLoadingSlot(for experienceID: UUID) async {
+        _ = try? await firebaseService?.fetchLatestResults()
+        triggerFadeIn(for: experienceID)
+        guard fadingInCards[experienceID] == nil,
+              !processingExperienceIDs.contains(experienceID) else { return }
+        withAnimation { loadingSlotIDs.removeAll { $0 == experienceID } }
     }
 
     private func triggerFadeIn(for experienceID: UUID) {

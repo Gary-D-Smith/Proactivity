@@ -44,6 +44,7 @@ export interface UserContextDoc {
   location?: {
     latitude: number;
     longitude: number;
+    placeName?: string; // e.g. "Oklahoma City, OK"
     updatedAt: FirebaseFirestore.Timestamp;
   };
   lastKnownLocation?: {
@@ -70,6 +71,7 @@ export interface ResolvedContext {
   location?: {
     latitude: number;
     longitude: number;
+    placeName?: string;
     stale: boolean;
   };
   weather?: WeatherContext;
@@ -110,6 +112,7 @@ export interface FirestoreUser {
   userId: string;
   fcmToken: string | null;
   enabledExperienceIds: string[];
+  isPaused?: boolean;
   timezone: string;
   createdAt: FirebaseFirestore.Timestamp;
   updatedAt: FirebaseFirestore.Timestamp;
@@ -188,6 +191,9 @@ export interface AnthropicResponse {
   usage: {
     input_tokens: number;
     output_tokens: number;
+    cache_creation_input_tokens?: number | null;
+    cache_read_input_tokens?: number | null;
+    server_tool_use?: { web_search_requests?: number } | null;
   };
 }
 
@@ -201,4 +207,5 @@ export interface TriggerContext {
     humidity: number;
   };
   locationChanged?: boolean;
+  previousWeatherCondition?: string;
 }

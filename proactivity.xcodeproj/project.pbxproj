@@ -78,6 +78,7 @@
 				AppIntent.swift,
 				Assets.xcassets,
 				Info.plist,
+				PrivacyInfo.xcprivacy,
 				ProactivityWidget.swift,
 				proactivityWidgetBundle.swift,
 				proactivityWidgetControl.swift,

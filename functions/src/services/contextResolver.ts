@@ -15,6 +15,8 @@ import { haversineDistanceMiles } from "../utils/geo";
 const getDb = () => admin.firestore();
 
 const STALENESS_THRESHOLD_MS = 2 * 60 * 60 * 1000; // 2 hours
+// The app only reports location while it's open, so allow older fixes for weather
+const WEATHER_LOCATION_MAX_AGE_MS = 24 * 60 * 60 * 1000; // 24 hours
 const LOCATION_CHANGE_COOLDOWN_MS = 4 * 60 * 60 * 1000; // 4 hours
 const LOCATION_CHANGE_THRESHOLD_MILES = 1.0;
 
@@ -22,7 +24,9 @@ export class ContextResolver {
   async resolve(
     userId: string,
     dependencies: ContextDependency[],
-    timezone: string
+    timezone: string,
+    // Detecting a move also records it, so only the trigger processor asks for it
+    options: { detectLocationChange?: boolean } = {}
   ): Promise<ResolvedContext> {
     const resolved: ResolvedContext = {};
 
@@ -55,9 +59,15 @@ export class ContextResolver {
         Date.now() - userContext.location.updatedAt.toDate().getTime();
       const stale = locationAge > STALENESS_THRESHOLD_MS;
 
+      console.log(
+        `[Context] location age=${Math.round(locationAge / 60000)}min ` +
+          `city=${userContext.location.placeName ? "yes" : "no"}`
+      );
+
       resolved.location = {
         latitude: userContext.location.latitude,
         longitude: userContext.location.longitude,
+        placeName: userContext.location.placeName,
         stale,
       };
     }
@@ -66,7 +76,7 @@ export class ContextResolver {
     if (dependencies.includes("weather") && userContext?.location) {
       const locationAge =
         Date.now() - userContext.location.updatedAt.toDate().getTime();
-      const stale = locationAge > STALENESS_THRESHOLD_MS;
+      const stale = locationAge > WEATHER_LOCATION_MAX_AGE_MS;
 
       if (!stale) {
         try {
@@ -107,8 +117,8 @@ export class ContextResolver {
       };
     }
 
-    // Detect location change (always computed when location is available)
-    if (userContext?.location) {
+    // Detect location change
+    if (options.detectLocationChange && userContext?.location) {
       const current = userContext.location;
       const last = userContext.lastKnownLocation;
 

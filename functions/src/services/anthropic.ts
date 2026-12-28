@@ -2,26 +2,29 @@
  * Anthropic API service for Cloud Functions
  */
 
-import { defineString } from "firebase-functions/params";
+import { defineSecret } from "firebase-functions/params";
 import {
   AnthropicResponse,
   ResolvedContext,
   SuggestionEntry,
 } from "../models/types";
 
-// Define the API key as a Firebase secret/param
-const anthropicApiKey = defineString("ANTHROPIC_API_KEY");
+// Stored in Secret Manager; functions that call Claude must list it in `secrets`
+export const anthropicApiKey = defineSecret("ANTHROPIC_API_KEY");
 
 const ANTHROPIC_API_URL = "https://api.anthropic.com/v1/messages";
-const DEFAULT_MODEL = "claude-sonnet-4-5-20250929";
-const DEFAULT_MAX_TOKENS = 1024;
+const DEFAULT_MODEL = "claude-haiku-5-5";
+// Thinking tokens count toward this limit, so leave room beyond the visible answer.
+const DEFAULT_MAX_TOKENS = 8192;
 
 // Base tool — card/text widgets
 const OUTPUT_TOOL = {
   name: "format_response",
+  strict: true,
   description: "Always use this tool to format your response.",
   input_schema: {
     type: "object",
+    additionalProperties: false,
     properties: {
       emoji: {
         type: "string",
@@ -36,6 +39,7 @@ const OUTPUT_TOOL = {
         description: "List of web sources used. Only include when web search was used.",
         items: {
           type: "object",
+          additionalProperties: false,
           properties: {
             title: { type: "string", description: "Page title" },
             url: { type: "string", description: "Full URL" },
@@ -51,9 +55,11 @@ const OUTPUT_TOOL = {
 // Map tool — place name only; iOS resolves real coordinates via MKLocalSearch
 const MAP_OUTPUT_TOOL = {
   name: "format_response",
+  strict: true,
   description: "Always use this tool to format your response.",
   input_schema: {
     type: "object",
+    additionalProperties: false,
     properties: {
       emoji: {
         type: "string",
@@ -88,6 +94,7 @@ const MAP_OUTPUT_TOOL = {
         description: "List of web sources cited in the message. Only include when web search was used.",
         items: {
           type: "object",
+          additionalProperties: false,
           properties: {
             title: { type: "string", description: "Page title" },
             url: { type: "string", description: "Full URL" },
@@ -103,9 +110,11 @@ const MAP_OUTPUT_TOOL = {
 // Photo tool — imageQuery is searched via Google Custom Search server-side
 const PHOTO_OUTPUT_TOOL = {
   name: "format_response",
+  strict: true,
   description: "Always use this tool to format your response.",
   input_schema: {
     type: "object",
+    additionalProperties: false,
     properties: {
       emoji: {
         type: "string",
@@ -132,6 +141,7 @@ const PHOTO_OUTPUT_TOOL = {
         description: "List of web sources cited in the message. Only include when web search was used.",
         items: {
           type: "object",
+          additionalProperties: false,
           properties: {
             title: { type: "string", description: "Page title" },
             url: { type: "string", description: "Full URL" },
@@ -149,6 +159,18 @@ const WEB_SEARCH_TOOL = {
   type: "web_search_20250305",
   name: "web_search",
 };
+
+// Search near the user when their city is known, e.g. "Oklahoma City, OK"
+function getWebSearchTool(placeName?: string) {
+  const [city, region] = (placeName ?? "").split(",").map((part) => part.trim());
+  if (!city) return WEB_SEARCH_TOOL;
+  return {
+    ...WEB_SEARCH_TOOL,
+    user_location: { type: "approximate", city, ...(region && { region }) },
+  };
+}
+
+const MAX_DISTANCE_MILES = 10;
 
 function getOutputTool(widgetType?: string) {
   if (widgetType === "map") return MAP_OUTPUT_TOOL;
@@ -181,6 +203,7 @@ export class AnthropicService {
       widgetType?: string;
       needsWebSearch?: boolean;
       outputLength?: string;
+      placeName?: string;
     }
   ): Promise<string> {
     const apiKey = anthropicApiKey.value();
@@ -190,7 +213,7 @@ export class AnthropicService {
 
     const outputTool = getOutputTool(options?.widgetType);
     const tools = options?.needsWebSearch
-      ? [WEB_SEARCH_TOOL, outputTool]
+      ? [getWebSearchTool(options.placeName), outputTool]
       : [outputTool];
 
     const headers: Record<string, string> = {
@@ -206,8 +229,9 @@ export class AnthropicService {
       { role: "user", content: prompt },
     ];
 
-    // Tool-use loop: Claude may call web_search one or more times before
-    // calling format_response. We keep going until we get format_response.
+    // Keep going until Claude calls format_response. Web searches run on
+    // Anthropic's side within a request.
+    let lastText: string | undefined;
     const MAX_ITERATIONS = 5;
     for (let i = 0; i < MAX_ITERATIONS; i++) {
       const requestBody: Record<string, unknown> = {
@@ -220,6 +244,7 @@ export class AnthropicService {
         tool_choice: options?.needsWebSearch
           ? { type: "auto" }
           : { type: "tool", name: "format_response" },
+        output_config: { effort: "low" },
       };
       const lengthInstruction = getLengthInstruction(options?.outputLength);
       const webSearchInstruction = options?.needsWebSearch
@@ -229,6 +254,7 @@ export class AnthropicService {
         options?.systemPrompt,
         webSearchInstruction,
         lengthInstruction,
+        "Always give your final answer by calling the format_response tool, never as plain text.",
       ].filter(Boolean).join("\n\n");
       requestBody.system = systemPrompt;
 
@@ -247,6 +273,18 @@ export class AnthropicService {
 
       console.log(`[Anthropic] iteration=${i} stop_reason=${data.stop_reason} blocks=${JSON.stringify(data.content.map(b => ({ type: b.type, name: b.name })))}`);
 
+      const usage = data.usage;
+      console.log(
+        `[Anthropic] usage model=${data.model} input=${usage?.input_tokens ?? 0} output=${usage?.output_tokens ?? 0} ` +
+          `cache_write=${usage?.cache_creation_input_tokens ?? 0} cache_read=${usage?.cache_read_input_tokens ?? 0} ` +
+          `web_searches=${usage?.server_tool_use?.web_search_requests ?? 0}`
+      );
+
+      // These responses can hold an incomplete tool call, so never use their content
+      if (["refusal", "max_tokens", "schema_enforcement_failed"].includes(data.stop_reason)) {
+        throw new Error(`Anthropic response unusable: stop_reason=${data.stop_reason}`);
+      }
+
       // Check if Claude called format_response — we're done
       const formatCall = data.content.find(
         (block) => block.type === "tool_use" && block.name === "format_response"
@@ -256,28 +294,27 @@ export class AnthropicService {
         return JSON.stringify(formatCall.input);
       }
 
-      // Check if Claude called web_search — feed results back and continue
-      const searchCall = data.content.find(
-        (block) => block.type === "tool_use" && block.name === "web_search"
-      );
-      if (searchCall) {
-        console.log(`[Anthropic] web_search called, query=${JSON.stringify((searchCall as Record<string, unknown>).input)}`);
-        // Anthropic's server-side web_search embeds the tool_result blocks directly
-        // in data.content alongside the tool_use. Pass the whole thing back as the
-        // assistant turn — no separate user tool_result needed.
-        messages.push({ role: "assistant", content: data.content });
-        continue;
-      }
+      // Send the turn back unchanged, thinking blocks included
+      messages.push({ role: "assistant", content: data.content });
 
-      // Fallback: text response (shouldn't happen with tool_choice)
-      const textBlock = data.content.find((block) => block.type === "text");
-      console.log(`[Anthropic] no tool call found, text fallback=${!!textBlock?.text}`);
-      if (textBlock?.text) {
-        return textBlock.text;
-      }
+      // Long web searches can pause mid-turn; resending lets Claude resume
+      if (data.stop_reason === "pause_turn") continue;
 
-      break;
+      // Claude answered without the tool: ask for it
+      const text = data.content
+        .filter((block) => block.type === "text")
+        .map((block) => block.text ?? "")
+        .join("");
+      if (text) lastText = text;
+      console.log(`[Anthropic] no format_response call, asking again (text=${!!text})`);
+      messages.push({
+        role: "user",
+        content: "Now call the format_response tool with your final answer.",
+      });
     }
+
+    // Fallback: plain text is better than nothing
+    if (lastText) return lastText;
 
     throw new Error("No format_response received after tool-use loop");
   }
@@ -303,6 +340,7 @@ export class AnthropicService {
       widgetType: triggerContext.widgetType,
       needsWebSearch: triggerContext.needsWebSearch,
       outputLength: triggerContext.outputLength,
+      placeName: triggerContext.resolvedContext?.location?.placeName,
     });
   }
 
@@ -336,9 +374,15 @@ export class AnthropicService {
 
     if (context.resolvedContext?.location) {
       const loc = context.resolvedContext.location;
-      prompt += `User location: ${loc.latitude.toFixed(4)}, ${loc.longitude.toFixed(4)}`;
+      const coordinates = `${loc.latitude.toFixed(4)}, ${loc.longitude.toFixed(4)}`;
+      prompt += loc.placeName
+        ? `User location: ${loc.placeName} (${coordinates})`
+        : `User location: ${coordinates}`;
       if (loc.stale) prompt += " (approximate - not recently updated)";
-      prompt += "\n";
+      prompt +=
+        `\nOnly suggest places and events within about ${MAX_DISTANCE_MILES} miles of the user location, ` +
+        "the closer the better, unless the task below asks for somewhere further away. " +
+        "Check the address of anything you find before you suggest it.\n";
     }
 
     if (context.resolvedContext?.weather) {
@@ -356,7 +400,7 @@ export class AnthropicService {
 
     if (context.recentSuggestions && context.recentSuggestions.length > 0) {
       const list = context.recentSuggestions.map((s) => `- ${s.value}`).join("\n");
-      prompt += `\nPreviously suggested — do not repeat these:\n${list}\n`;
+      prompt += `\nPreviously suggested — do not repeat these. Some are from other places the user has been, so they do not show where the user is now:\n${list}\n`;
     }
 
     prompt += "\n" + basePrompt;

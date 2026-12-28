@@ -5,6 +5,8 @@
 //  Created by Gary Smith on 11/1/25.
 //
 
+import FirebaseAuth
+import FirebaseFirestore
 import Foundation
 import SwiftData
 import WidgetKit
@@ -44,6 +46,19 @@ class UserService {
             try modelContext.save()
         } catch {
             print("Failed to save pause state: \(error)")
+        }
+        syncPauseState()
+    }
+
+    /// Tell the server, which skips scheduled runs while paused.
+    /// Firestore queues the write and retries it if the device is offline.
+    func syncPauseState() {
+        guard let user = currentUser, let uid = Auth.auth().currentUser?.uid else { return }
+        Firestore.firestore().collection("users").document(uid).setData(
+            ["isPaused": user.isPaused, "updatedAt": FieldValue.serverTimestamp()],
+            merge: true
+        ) { error in
+            if let error { print("Failed to sync pause state: \(error)") }
         }
     }
 
@@ -104,10 +119,7 @@ class UserService {
             let fcmToken = pushService?.fcmToken ?? "simulator-token-\(user.userID.uuidString)"
             try await firebase.registerUser(fcmToken: fcmToken)
 
-            // If enabling and experience is provided, sync the experience definition first
             if isNowEnabled, let exp = experience {
-                try await firebase.syncExperience(exp)
-
                 // Schedule the trigger using Cloud Tasks
                 if let triggerSpec = try? JSONDecoder().decode(TriggerSpec.self, from: exp.triggerJSON),
                    triggerSpec.type == "interval",
@@ -132,14 +144,19 @@ class UserService {
             try await firebase.updateEnabledExperiences(user.enabledExperienceIDs)
             print("[UserService] Successfully synced enabled experiences to Firebase")
 
-            // Run immediately on enable so user sees a result right away.
+            // Run immediately on enable so user sees a result right away, unless paused.
             // Skip for condition-based triggers (weather, location_change) — those should
             // only fire when real-world conditions are actually met.
-            if isNowEnabled, let exp = experience,
+            if isNowEnabled, !user.isPaused, let exp = experience,
                let triggerSpec = try? JSONDecoder().decode(TriggerSpec.self, from: exp.triggerJSON),
                triggerSpec.type != "weather" && triggerSpec.type != "location_change" {
                 print("[UserService] Triggering immediate run for newly enabled experience")
-                try await firebase.runExperienceNow(experienceId: experienceID.uuidString)
+                do {
+                    try await firebase.runExperienceNow(experienceId: experienceID.uuidString)
+                } catch {
+                    // It's still enabled, so carry on and update the widget
+                    print("[UserService] First run failed: \(error)")
+                }
             }
 
             // Re-sync widget experience picker with updated enabled list

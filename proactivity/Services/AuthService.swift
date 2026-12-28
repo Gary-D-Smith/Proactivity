@@ -3,11 +3,14 @@
 //  proactivity
 //
 
+import CryptoKit
 import Foundation
 import FirebaseAuth
 import FirebaseFirestore
+import FirebaseFunctions
 import SwiftData
 import SwiftUI
+import WidgetKit
 
 @Observable
 @MainActor
@@ -31,7 +34,9 @@ class AuthService {
                 guard let self = self else { return }
                 self.currentFirebaseUID = user?.uid
                 
-                if let _ = user {
+                if let user {
+                    self.adoptStableUserID(for: user.uid)
+
                     // We are signed in to Firebase, but check if we have a local profile
                     // before considering the user "authenticated" in the UI sense.
                     let localUsers = try? self.modelContext.fetch(FetchDescriptor<User>())
@@ -152,6 +157,7 @@ class AuthService {
 
             clearLocalUsers()
             let user = User(
+                userID: Self.stableUserID(for: uid),
                 firstName: firstName.isEmpty ? nil : firstName,
                 lastName: lastName.isEmpty ? nil : lastName,
                 phoneNumber: phone.isEmpty ? nil : phone
@@ -171,35 +177,26 @@ class AuthService {
         }
     }
 
-    // MARK: - Debug: Reset Account
-    
-    func nuclearReset() async throws {
-        guard let user = Auth.auth().currentUser else { return }
-        let uid = user.uid
-        
+    // MARK: - Delete Account
+
+    /// Permanently deletes the account and its data on the server, then on this device.
+    func deleteAccount() async throws {
+        guard let uid = Auth.auth().currentUser?.uid else { throw AuthError.notAuthenticated }
+
         isLoading = true
         defer { isLoading = false }
-        
-        let db = Firestore.firestore()
 
-        // 1. Delete Firestore user document
-        try await db.collection("users").document(uid).delete()
+        // The server does the deleting: the app isn't allowed to remove results or photos
+        _ = try await Functions.functions().httpsCallable("deleteAccount").call(["userId": uid])
 
-        // 1b. Delete userResults subcollection (userResults/{uid}/latest/*)
-        let latestDocs = try await db.collection("userResults").document(uid).collection("latest").getDocuments()
-        let batch = db.batch()
-        latestDocs.documents.forEach { batch.deleteDocument($0.reference) }
-        try await batch.commit()
-        try await db.collection("userResults").document(uid).delete()
-
-        // 2. Delete Auth Account and sign out local session
-        try await user.delete()
-        try Auth.auth().signOut()
-
-        // 3. Clean up local state
-        clearLocalUsers()
-        isAuthenticated = false
-        currentFirebaseUID = nil
+        let localID = Self.stableUserID(for: uid)
+        try? modelContext.delete(
+            model: FlowHistory.self,
+            where: #Predicate { $0.userID == localID }
+        )
+        WidgetDataService.shared.clearAll()
+        WidgetCenter.shared.reloadAllTimelines()
+        try signOut()
     }
 
     // MARK: - Sign Out
@@ -235,10 +232,11 @@ class AuthService {
         
         // Restore enabled experiences and pause state
         let isPaused = data["isPaused"] as? Bool ?? false
-        let enabledIDsStrings = data["enabledExperienceIDs"] as? [String] ?? []
+        let enabledIDsStrings = data["enabledExperienceIds"] as? [String] ?? []
         let enabledIDs = enabledIDsStrings.compactMap { UUID(uuidString: $0) }
         
         let user = User(
+            userID: Self.stableUserID(for: uid),
             firstName: firstName,
             lastName: data["lastName"] as? String,
             phoneNumber: data["phoneNumber"] as? String ?? phone,
@@ -250,6 +248,34 @@ class AuthService {
         modelContext.insert(user)
         try modelContext.save()
         return false // existing user with complete profile
+    }
+
+    /// The same account always gets the same local ID, so history saved on this
+    /// device is still theirs after signing out and back in.
+    private static func stableUserID(for uid: String) -> UUID {
+        let bytes = Array(SHA256.hash(data: Data(uid.utf8)))
+        return UUID(uuid: (
+            bytes[0], bytes[1], bytes[2], bytes[3], bytes[4], bytes[5], bytes[6], bytes[7],
+            bytes[8], bytes[9], bytes[10], bytes[11], bytes[12], bytes[13], bytes[14], bytes[15]
+        ))
+    }
+
+    /// Moves a profile created with a random ID, and its history, to the stable one.
+    private func adoptStableUserID(for uid: String) {
+        let stableID = Self.stableUserID(for: uid)
+        guard let user = try? modelContext.fetch(FetchDescriptor<User>()).first,
+              user.userID != stableID else { return }
+        let oldID = user.userID
+        let history = (try? modelContext.fetch(
+            FetchDescriptor<FlowHistory>(predicate: #Predicate { $0.userID == oldID })
+        )) ?? []
+        history.forEach { $0.userID = stableID }
+        user.userID = stableID
+        do {
+            try modelContext.save()
+        } catch {
+            print("[AuthService] Could not update local user ID: \(error)")
+        }
     }
 
     private func clearLocalUsers() {

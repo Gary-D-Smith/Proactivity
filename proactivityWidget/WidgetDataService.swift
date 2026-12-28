@@ -150,6 +150,19 @@ class WidgetDataService {
         return decode([WidgetExperienceInfo].self, forKey: availableExperiencesKey, from: sharedDefaults) ?? []
     }
 
+    /// Remove everything shared with the widget, including cached images
+    func clearAll() {
+        sharedUserDefaults?.removePersistentDomain(forName: appGroupIdentifier)
+        guard let containerURL = FileManager.default.containerURL(
+            forSecurityApplicationGroupIdentifier: appGroupIdentifier
+        ), let files = try? FileManager.default.contentsOfDirectory(
+            at: containerURL, includingPropertiesForKeys: nil
+        ) else { return }
+        for file in files where file.pathExtension == "jpg" {
+            try? FileManager.default.removeItem(at: file)
+        }
+    }
+
     // MARK: - Helpers
 
     private func encodeAndStore<T: Encodable>(_ value: T, forKey key: String, in defaults: UserDefaults) {

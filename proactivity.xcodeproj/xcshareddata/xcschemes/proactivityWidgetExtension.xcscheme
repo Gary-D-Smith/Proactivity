@@ -64,7 +64,6 @@
             BuildableIdentifier = "primary"
             BlueprintIdentifier = "EAB2F6BB2EBEF53900AC22D1"
             BuildableName = "proactivityWidgetExtension.appex"
-            BlueprintName = "proactivityWidgetExtension"
             ReferencedContainer = "container:proactivity.xcodeproj">
          </BuildableReference>
       </RemoteRunnable>

@@ -6,6 +6,7 @@
 import { CloudTasksClient } from "@google-cloud/tasks";
 import * as admin from "firebase-admin";
 import { FieldValue } from "firebase-admin/firestore";
+import { GoogleAuth } from "google-auth-library";
 
 const tasksClient = new CloudTasksClient();
 
@@ -18,10 +19,23 @@ const LOCATION = "us-central1";
 const QUEUE_NAME = "experience-triggers";
 
 // The URL of our HTTP endpoint that executes triggers
-const getServiceUrl = () => {
+export const getServiceUrl = () => {
   // In production, this would be the Cloud Run URL
   return `https://us-central1-${PROJECT_ID}.cloudfunctions.net/executeExperienceTrigger`;
 };
+
+const googleAuth = new GoogleAuth();
+let serviceAccountEmail: string | undefined;
+
+/** The service account the functions run as; tasks are signed with it. */
+export async function getServiceAccountEmail(): Promise<string> {
+  if (!serviceAccountEmail) {
+    const { client_email: email } = await googleAuth.getCredentials();
+    if (!email) throw new Error("Could not determine the service account email");
+    serviceAccountEmail = email;
+  }
+  return serviceAccountEmail;
+}
 
 interface ScheduleTaskParams {
   userId: string;
@@ -60,6 +74,11 @@ export async function scheduleExperienceTask(
         "Content-Type": "application/json",
       },
       body: Buffer.from(payload).toString("base64"),
+      // Lets the endpoint verify that the request really came from this queue
+      oidcToken: {
+        serviceAccountEmail: await getServiceAccountEmail(),
+        audience: getServiceUrl(),
+      },
     },
     scheduleTime: {
       seconds: Math.floor(scheduleTime.getTime() / 1000),

@@ -31,6 +31,10 @@ struct ExperienceProcessingInfo: Equatable {
 final class ProcessingStateService {
     private var listeners: [String: ListenerRegistration] = [:]
     private(set) var processingStates: [String: ExperienceProcessingInfo] = [:]
+    /// When this device started a run, so older server states don't end its loading state.
+    private var localRunStarts: [String: Date] = [:]
+    /// A run still marked as processing after this long was interrupted on the server.
+    private let staleProcessingAge: TimeInterval = 10 * 60
 
     private var db: Firestore { Firestore.firestore() }
 
@@ -56,6 +60,7 @@ final class ProcessingStateService {
                 guard let data = snapshot?.data() else {
                     // Document doesn't exist yet - set to idle
                     Task { @MainActor in
+                        guard self.localRunStarts[experienceId] == nil else { return }
                         self.processingStates[experienceId] = ExperienceProcessingInfo(
                             experienceId: experienceId,
                             state: .idle,
@@ -87,6 +92,8 @@ final class ProcessingStateService {
             listener.remove()
         }
         listeners.removeAll()
+        processingStates.removeAll()
+        localRunStarts.removeAll()
     }
 
     /// Get the current state for an experience
@@ -103,6 +110,7 @@ final class ProcessingStateService {
     /// Called when an experience is enabled from ExploreView so the skeleton
     /// appears on HomeView immediately. Firestore will overwrite this once it fires.
     func markAsLoading(_ experienceId: String) {
+        localRunStarts[experienceId] = Date()
         processingStates[experienceId] = ExperienceProcessingInfo(
             experienceId: experienceId,
             state: .processing,
@@ -114,6 +122,7 @@ final class ProcessingStateService {
 
     /// Extinguishes the processing state forcefully.
     func clearProcessingState(_ experienceId: String) {
+        localRunStarts[experienceId] = nil
         let info = processingStates[experienceId]
         processingStates[experienceId] = ExperienceProcessingInfo(
             experienceId: experienceId,
@@ -128,7 +137,13 @@ final class ProcessingStateService {
 
     private func updateStateFromSnapshot(experienceId: String, data: [String: Any]) {
         let stateString = data["processingState"] as? String ?? "idle"
-        let newState = ProcessingState(rawValue: stateString) ?? .idle
+        var newState = ProcessingState(rawValue: stateString) ?? .idle
+
+        if newState == .processing,
+           let startedAt = (data["processingStartedAt"] as? Timestamp)?.dateValue(),
+           Date().timeIntervalSince(startedAt) > staleProcessingAge {
+            newState = .idle
+        }
 
         let currentState = processingStates[experienceId]?.state ?? .idle
         
@@ -136,6 +151,14 @@ final class ProcessingStateService {
         if newState == .processing && currentState == .idle {
             // We manually cleared it, ignore this late packet
             return
+        }
+
+        // A run was just started here; ignore the previous run's result.
+        // The margin allows for the device and server clocks differing.
+        if newState != .processing, let localStart = localRunStarts[experienceId] {
+            let finishedAt = (data["generatedAt"] as? Timestamp)?.dateValue() ?? .distantPast
+            if finishedAt < localStart.addingTimeInterval(-10) { return }
+            localRunStarts[experienceId] = nil
         }
 
         let result = data["result"] as? String

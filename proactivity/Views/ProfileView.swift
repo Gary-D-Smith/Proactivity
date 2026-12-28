@@ -18,6 +18,9 @@ struct ProfileView: View {
     @State private var editingLastName = ""
     @State private var editingPhoneNumber = ""
     @State private var firebaseStatusMessage: String?
+    @State private var isConfirmingDelete = false
+    @State private var isDeletingAccount = false
+    @State private var deleteErrorMessage: String?
 
     var body: some View {
         ZStack(alignment: .top) {
@@ -121,8 +124,10 @@ struct ProfileView: View {
             sectionLabel("ACCOUNT", emoji: "🔑")
             accountCard
 
+            #if DEBUG
             sectionLabel("DEBUG", emoji: "⚙️")
             debugCard
+            #endif
         }
         .padding(.bottom, 48)
         .frame(maxWidth: .infinity)
@@ -279,10 +284,10 @@ struct ProfileView: View {
             Color(hex: "3e3e3e").frame(height: 1)
 
             Button {
-                Task { try? await authService.nuclearReset() }
+                isConfirmingDelete = true
             } label: {
                 HStack {
-                    Text("Delete Account & Reset")
+                    Text(isDeletingAccount ? "Deleting account…" : "Delete account")
                         .font(.custom("Lexend-Regular", size: 15))
                         .foregroundStyle(Color.brandRed)
                     Spacer()
@@ -292,11 +297,42 @@ struct ProfileView: View {
                 }
             }
             .buttonStyle(.plain)
+            .disabled(isDeletingAccount)
         }
         .padding(20)
         .background(Color(hex: "2c2c2c"), in: RoundedRectangle(cornerRadius: 17, style: .continuous))
         .padding(.horizontal, 34)
         .padding(.top, 12)
+        .alert("Delete your account?", isPresented: $isConfirmingDelete) {
+            Button("Delete account", role: .destructive) {
+                Task { await deleteAccount() }
+            }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("This permanently deletes your profile, results and photos. It can't be undone.")
+        }
+        .alert(
+            "Couldn't delete your account",
+            isPresented: Binding(
+                get: { deleteErrorMessage != nil },
+                set: { if !$0 { deleteErrorMessage = nil } }
+            )
+        ) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text(deleteErrorMessage ?? "")
+        }
+    }
+
+    private func deleteAccount() async {
+        isDeletingAccount = true
+        defer { isDeletingAccount = false }
+        do {
+            try await authService.deleteAccount()
+        } catch {
+            print("Account deletion failed: \(error)")
+            deleteErrorMessage = "Please check your connection and try again."
+        }
     }
 
     // MARK: - Debug Card
