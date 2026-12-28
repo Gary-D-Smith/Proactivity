@@ -58,11 +58,11 @@ export interface UserContextDoc {
 
 // Weather data fetched from Open-Meteo
 export interface WeatherContext {
-  temperature: number;
+  temperature: number; // °F
   description: string;
   weatherCode: number;
   humidity: number;
-  windSpeed: number;
+  windSpeed: number; // mph
   isDay: boolean;
 }
 

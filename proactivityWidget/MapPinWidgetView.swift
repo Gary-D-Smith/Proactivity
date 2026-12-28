@@ -84,6 +84,7 @@ struct MapPinWidgetView: View {
                 .foregroundStyle(.black)
                 .multilineTextAlignment(.center)
                 .lineLimit(3)
+                .minimumScaleFactor(0.75)
                 .padding(.horizontal, 6)
 
             Spacer(minLength: 6)
@@ -116,7 +117,8 @@ struct MapPinWidgetView: View {
                     .font(.custom("Lexend-Bold", size: 11))
                     .foregroundStyle(.black)
                     .multilineTextAlignment(.center)
-                    .lineLimit(1)
+                    .lineLimit(2)
+                    .minimumScaleFactor(0.75)
                     .padding(.horizontal, 24)
 
                 Spacer(minLength: 8)
@@ -149,6 +151,7 @@ struct MapPinWidgetView: View {
                 .foregroundStyle(.black)
                 .multilineTextAlignment(.center)
                 .lineLimit(3)
+                .minimumScaleFactor(0.75)
                 .padding(.horizontal, 24)
             
             Spacer()

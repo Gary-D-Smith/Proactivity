@@ -14,6 +14,57 @@ struct WidgetExperienceInfo: Codable, Identifiable {
     let emoji: String
 }
 
+/// One part of a result, such as a headline or an event. Written by the server
+/// (functions/src/services/resultSections.ts).
+struct ResultSection: Codable, Hashable {
+    enum Kind: String, Codable {
+        case headline, text, copy, item, note
+
+        // Show kinds added by a newer server as plain text
+        init(from decoder: Decoder) throws {
+            let raw = try decoder.singleValueContainer().decode(String.self)
+            self = Kind(rawValue: raw.lowercased()) ?? .text
+        }
+    }
+
+    let kind: Kind
+    let text: String
+    var title: String? = nil
+    var date: String? = nil   // yyyy-MM-dd
+    var time: String? = nil
+    var place: String? = nil
+
+    private static let dateParser: DateFormatter = {
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.dateFormat = "yyyy-MM-dd"
+        return formatter
+    }()
+
+    var day: Date? { date.flatMap { Self.dateParser.date(from: $0) } }
+
+    private var weekday: String? { day?.formatted(.dateTime.weekday(.abbreviated)) }
+
+    /// "Wed, 7:00 PM · Mill River Park"
+    var details: String {
+        let when = [weekday, time].compactMap { $0 }.joined(separator: ", ")
+        return [when, place ?? ""].filter { !$0.isEmpty }.joined(separator: " · ")
+    }
+
+    /// "Wed 7 PM"
+    var shortTime: String {
+        [weekday, time?.replacingOccurrences(of: ":00", with: "")].compactMap { $0 }.joined(separator: " ")
+    }
+
+    /// `text` with inline markdown applied
+    var richText: AttributedString {
+        (try? AttributedString(
+            markdown: text,
+            options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace)
+        )) ?? AttributedString(text)
+    }
+}
+
 /// Data structure for widget display
 struct FlowHistoryWidgetData: Codable {
     let historyID: UUID
@@ -33,6 +84,8 @@ struct FlowHistoryWidgetData: Codable {
     let imageCacheFilename: String?  // Filename within App Group container
     let imageTitle: String?          // name of place/app for widget
     let shortCaption: String?        // max 6 words for widget
+    // Nil for results made before results had sections
+    var sections: [ResultSection]? = nil
 }
 
 /// Service to sync flow history data to App Group UserDefaults for widget access
@@ -54,42 +107,9 @@ class WidgetDataService {
     // MARK: - Global Latest (fallback for unconfigured widgets)
 
     /// Sync the most recent flow history entry to shared storage (called by main app)
-    func syncLatestFlowHistory(
-        historyID: UUID,
-        experienceID: UUID,
-        experienceTitle: String,
-        experienceEmoji: String,
-        outputEmoji: String?,
-        outputMessage: String,
-        timeRun: Date,
-        widgetType: String? = nil,
-        mapLatitude: Double? = nil,
-        mapLongitude: Double? = nil,
-        mapPlaceName: String? = nil,
-        imageCacheFilename: String? = nil,
-        imageTitle: String? = nil,
-        shortCaption: String? = nil
-    ) {
+    func syncLatestFlowHistory(_ data: FlowHistoryWidgetData) {
         guard let sharedDefaults = sharedUserDefaults else { return }
-
-        let widgetData = FlowHistoryWidgetData(
-            historyID: historyID,
-            experienceID: experienceID,
-            experienceTitle: experienceTitle,
-            experienceEmoji: experienceEmoji,
-            outputEmoji: outputEmoji,
-            outputMessage: outputMessage,
-            timeRun: timeRun,
-            widgetType: widgetType,
-            mapLatitude: mapLatitude,
-            mapLongitude: mapLongitude,
-            mapPlaceName: mapPlaceName,
-            imageCacheFilename: imageCacheFilename,
-            imageTitle: imageTitle,
-            shortCaption: shortCaption
-        )
-
-        encodeAndStore(widgetData, forKey: flowHistoryKey, in: sharedDefaults)
+        encodeAndStore(data, forKey: flowHistoryKey, in: sharedDefaults)
     }
 
     /// Get the latest flow history from shared storage (called by widget extension)

@@ -30,6 +30,7 @@ final class FirebaseService {
         let outputEmoji: String?
         let imageUrl: String?
         let generatedAt: String?
+        let processingState: String?
     }
 
     init(modelContext: ModelContext) {
@@ -245,6 +246,8 @@ final class FirebaseService {
         }
 
         for result in results {
+            // A failed run has a new timestamp but still carries the previous result
+            if result.processingState == "failed" { continue }
             guard let experienceId = UUID(uuidString: result.experienceId) else { continue }
 
             // Parse the generatedAt timestamp from the server
@@ -334,10 +337,8 @@ final class FirebaseService {
                             } else if let newPath = try? await refreshExperienceImage(experienceId: result.experienceId),
                                       let cachedFilename = await flowHistoryService.downloadAndCacheImage(from: newPath) {
                                 print("[Photo] Image re-fetched and cached as: \(cachedFilename)")
-                                finalPhotoOut = PhotoOutput(style: finalPhotoOut.style, emoji: finalPhotoOut.emoji,
-                                    message: finalPhotoOut.message, imageQuery: finalPhotoOut.imageQuery,
-                                    imageQueryFallback: finalPhotoOut.imageQueryFallback,
-                                    imageUrl: newPath, imageCacheFilename: cachedFilename, sources: finalPhotoOut.sources)
+                                finalPhotoOut = photoOut.withCacheFilename(cachedFilename)
+                                finalPhotoOut.imageUrl = newPath
                             }
                         }
                     } else if photoOut.imageUrl == nil {
@@ -346,7 +347,7 @@ final class FirebaseService {
                     outputData = try? JSONEncoder().encode(finalPhotoOut)
                 } else if let parsed = try? JSONDecoder().decode(BasicOutput.self, from: jsonData) {
                     let emoji = result.outputEmoji ?? parsed.emoji
-                    outputData = try? JSONEncoder().encode(BasicOutput(style: "basic", emoji: emoji, message: parsed.message, sources: parsed.sources))
+                    outputData = try? JSONEncoder().encode(BasicOutput(style: "basic", emoji: emoji, message: parsed.message, sources: parsed.sources, sections: parsed.sections))
                 } else {
                     let output = BasicOutput(style: "basic", emoji: result.outputEmoji, message: result.result)
                     outputData = try? JSONEncoder().encode(output)

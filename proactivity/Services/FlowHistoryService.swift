@@ -74,25 +74,11 @@ class FlowHistoryService {
             mapPlaceName: fields.mapPlaceName,
             imageCacheFilename: fields.imageCacheFilename,
             imageTitle: fields.imageTitle,
-            shortCaption: fields.shortCaption
+            shortCaption: fields.shortCaption,
+            sections: fields.sections
         )
 
-        WidgetDataService.shared.syncLatestFlowHistory(
-            historyID: widgetData.historyID,
-            experienceID: widgetData.experienceID,
-            experienceTitle: widgetData.experienceTitle,
-            experienceEmoji: widgetData.experienceEmoji,
-            outputEmoji: widgetData.outputEmoji,
-            outputMessage: widgetData.outputMessage,
-            timeRun: widgetData.timeRun,
-            widgetType: widgetData.widgetType,
-            mapLatitude: widgetData.mapLatitude,
-            mapLongitude: widgetData.mapLongitude,
-            mapPlaceName: widgetData.mapPlaceName,
-            imageCacheFilename: widgetData.imageCacheFilename,
-            imageTitle: widgetData.imageTitle,
-            shortCaption: widgetData.shortCaption
-        )
+        WidgetDataService.shared.syncLatestFlowHistory(widgetData)
         WidgetDataService.shared.syncFlowHistoryForExperience(widgetData)
         WidgetCenter.shared.reloadTimelines(ofKind: "proactivityWidget")
     }
@@ -120,7 +106,8 @@ class FlowHistoryService {
             mapPlaceName: fields.mapPlaceName,
             imageCacheFilename: fields.imageCacheFilename,
             imageTitle: fields.imageTitle,
-            shortCaption: fields.shortCaption
+            shortCaption: fields.shortCaption,
+            sections: fields.sections
         )
         WidgetDataService.shared.syncFlowHistoryForExperience(widgetData)
     }
@@ -137,6 +124,7 @@ class FlowHistoryService {
         var imageCacheFilename: String?
         var imageTitle: String?
         var shortCaption: String?
+        var sections: [ResultSection]?
     }
 
     /// Detects the output type in `history.outputData` and extracts widget-relevant fields.
@@ -150,10 +138,11 @@ class FlowHistoryService {
                 mapLatitude: mapOut.latitude,
                 mapLongitude: mapOut.longitude,
                 mapPlaceName: mapOut.displayName,
-                // Widget/card always shows the Apple Maps snapshot
-                imageCacheFilename: mapOut.mapSnapshotFilename,
+                // Show the place's photo, or the Apple Maps snapshot if there isn't one
+                imageCacheFilename: mapOut.placePhotoFilename ?? mapOut.mapSnapshotFilename,
                 imageTitle: mapOut.imageTitle,
-                shortCaption: mapOut.shortCaption
+                shortCaption: mapOut.shortCaption,
+                sections: mapOut.sections
             )
         }
         // Try PhotoOutput
@@ -167,12 +156,14 @@ class FlowHistoryService {
                 widgetType: "photo",
                 imageCacheFilename: photoOut.imageCacheFilename,
                 imageTitle: photoOut.imageTitle,
-                shortCaption: photoOut.shortCaption
+                shortCaption: photoOut.shortCaption,
+                sections: photoOut.sections
             )
         }
         // Fall back to BasicOutput
         var message: String
         var outputEmoji: String?
+        var sections: [ResultSection]?
         if let outputString = history.getOutputAsString() {
             if let basicOutput = try? history.getOutputAsJSON(BasicOutput.self) {
                 if let nested = decodeBasicOutput(from: basicOutput.message) {
@@ -181,6 +172,7 @@ class FlowHistoryService {
                 } else {
                     message = basicOutput.message
                     outputEmoji = basicOutput.emoji
+                    sections = basicOutput.sections
                 }
             } else {
                 message = outputString
@@ -188,7 +180,7 @@ class FlowHistoryService {
         } else {
             message = "No output available"
         }
-        return WidgetFields(message: message, outputEmoji: outputEmoji, widgetType: "text")
+        return WidgetFields(message: message, outputEmoji: outputEmoji, widgetType: "text", sections: sections)
     }
 
     // MARK: - Image Download & Caching

@@ -61,7 +61,8 @@ struct FlowHistoryWidgetView: View {
             let titleLine = lines[titleIdx].trimmingCharacters(in: .whitespaces)
             let nextIdx = titleIdx + 1
             let followedByBlank = nextIdx < lines.count && lines[nextIdx].trimmingCharacters(in: .whitespaces).isEmpty
-            if followedByBlank && titleLine.count <= 120 && !titleLine.hasSuffix(".") && !titleLine.hasSuffix("?") && !titleLine.hasSuffix("!") {
+            let isListItem = titleLine.hasPrefix("•") || titleLine.hasPrefix("-") || titleLine.hasPrefix("* ")
+            if followedByBlank && !isListItem && titleLine.count <= 120 && !titleLine.hasSuffix(".") && !titleLine.hasSuffix("?") && !titleLine.hasSuffix("!") {
                 lines.removeSubrange(titleIdx...nextIdx)
                 text = lines.joined(separator: "\n")
             }
@@ -131,33 +132,44 @@ struct FlowHistoryWidgetView: View {
             .fixedSize(horizontal: false, vertical: height == nil)
     }
 
+    /// The whole result as one block of text, sized to fit
+    private var plainText: some View {
+        GeometryReader { geo in
+            let w = geo.size.width
+            let h = geo.size.height
+
+            ViewThatFits(in: .vertical) {
+                textView(size: maxFontSize, width: w)
+                textView(size: maxFontSize - 1, width: w)
+                textView(size: maxFontSize - 2, width: w)
+                textView(size: maxFontSize - 3, width: w)
+                textView(size: maxFontSize * 0.95, width: w)
+                textView(size: maxFontSize * 0.9, width: w)
+                textView(size: maxFontSize * 0.85, width: w)
+                textView(size: maxFontSize * 0.8, width: w)
+                textView(size: 11, width: w)
+                textView(size: 10, width: w)
+                textView(size: 9, width: w)
+                textView(size: 9, width: w, height: h)
+                    .clipped()
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: frameAlign)
+        }
+        .padding(.horizontal, hPad)
+        .padding(.top, vPad)
+        .padding(.bottom, (family == .systemSmall ? 26 : 32) + 2)
+    }
+
     var body: some View {
         ZStack(alignment: .bottom) {
-            // Text area — centered in the white background
-            GeometryReader { geo in
-                let w = geo.size.width
-                let h = geo.size.height
-                
-                ViewThatFits(in: .vertical) {
-                    textView(size: maxFontSize, width: w)
-                    textView(size: maxFontSize - 1, width: w)
-                    textView(size: maxFontSize - 2, width: w)
-                    textView(size: maxFontSize - 3, width: w)
-                    textView(size: maxFontSize * 0.95, width: w)
-                    textView(size: maxFontSize * 0.9, width: w)
-                    textView(size: maxFontSize * 0.85, width: w)
-                    textView(size: maxFontSize * 0.8, width: w)
-                    textView(size: 11, width: w)
-                    textView(size: 10, width: w)
-                    textView(size: 9, width: w)
-                    textView(size: 9, width: w, height: h)
-                        .clipped()
-                }
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: frameAlign)
+            if let content = SectionedWidgetContent(sections: flowHistory.sections, family: family) {
+                content
+                    .padding(.horizontal, family == .systemSmall ? 18 : 22)
+                    .padding(.top, family == .systemSmall ? 14 : 12)
+                    .padding(.bottom, (family == .systemSmall ? 26 : 32) + 4)
+            } else {
+                plainText
             }
-            .padding(.horizontal, hPad)
-            .padding(.top, vPad)
-            .padding(.bottom, (family == .systemSmall ? 26 : 32) + 2)
 
             // Bottom bar box with localized background
             VStack(spacing: 0) {

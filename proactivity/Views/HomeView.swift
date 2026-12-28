@@ -22,6 +22,31 @@ private enum HomeSheet: Identifiable {
     }
 }
 
+// MARK: - Feed
+
+/// A run whose card is in the feed. The card keeps this identity once the result arrives,
+/// so it changes in place instead of being replaced by a new card.
+private struct FeedRun: Identifiable {
+    let id = UUID()
+    let experienceID: UUID
+    /// Holds the card's place in the feed.
+    let startedAt: Date
+    /// When this experience's previous result was made. Only a newer one belongs to this run.
+    let previousResultDate: Date
+    let expectsImage: Bool
+    /// True until the run this card was added for stops processing.
+    var isProcessing = true
+}
+
+private struct FeedItem: Identifiable {
+    let id: UUID
+    let experienceID: UUID
+    let date: Date
+    /// Nil while the run is still loading.
+    let history: FlowHistory?
+    var expectsImage = false
+}
+
 struct HomeView: View {
     @Environment(\.modelContext) private var modelContext
     @Environment(AuthService.self) private var authService
@@ -34,10 +59,8 @@ struct HomeView: View {
     @Query(sort: \FlowHistory.timeRun, order: .reverse) private var flowHistory: [FlowHistory]
     @State private var isRefreshing = false
     @State private var activeSheet: HomeSheet?
-    /// Ordered list of experience IDs currently occupying a loading slot in the feed.
-    @State private var loadingSlotIDs: [UUID] = []
-    /// Maps experience ID → the FlowHistory that just arrived, used to cross-fade card over skeleton.
-    @State private var fadingInCards: [UUID: FlowHistory] = [:]
+    /// Runs started while Home has been open, including ones that have finished.
+    @State private var runs: [FeedRun] = []
     @State private var lastRefreshDate = Date()
     @State private var runErrorMessage: String?
     @Binding var deepLinkFlowHistoryID: UUID?
@@ -75,24 +98,67 @@ struct HomeView: View {
         return flowHistory.filter { $0.userID == userID }
     }
 
-    /// History items not currently being shown inside a loading slot (to avoid duplication).
-    private var regularFlowHistory: [FlowHistory] {
-        let fadingHistoryIDs = Set(fadingInCards.values.map(\.historyID))
-        return userFlowHistory.filter { !fadingHistoryIDs.contains($0.historyID) }
+    /// The result of a run: the first one made after the result that was there when it started.
+    private func result(of run: FeedRun) -> FlowHistory? {
+        userFlowHistory.last { $0.experienceID == run.experienceID && $0.timeRun > run.previousResultDate }
     }
 
-    /// Adds any currently-processing experience IDs to the loading slot list
-    /// and ensures any stuck slots from missed updates are cleared.
-    private func syncLoadingSlotsFromProcessing() {
-        for id in processingExperienceIDs where !loadingSlotIDs.contains(id) {
-            loadingSlotIDs.insert(id, at: 0)
+    private var feedItems: [FeedItem] {
+        var items: [FeedItem] = []
+        var shownHistoryIDs = Set<UUID>()
+        for run in runs {
+            let history = result(of: run)
+            if let history { shownHistoryIDs.insert(history.historyID) }
+            items.append(FeedItem(
+                id: run.id, experienceID: run.experienceID, date: run.startedAt,
+                history: history, expectsImage: run.expectsImage
+            ))
         }
-        
-        let staleIDs = loadingSlotIDs.filter { !processingExperienceIDs.contains($0) }
-        for id in staleIDs {
-            // Trigger cleanup for slots that stopped processing while we were away
-            triggerFadeIn(for: id)
+        for history in userFlowHistory where !shownHistoryIDs.contains(history.historyID) {
+            items.append(FeedItem(
+                id: history.historyID, experienceID: history.experienceID, date: history.timeRun, history: history
+            ))
         }
+        return items.sorted { $0.date > $1.date }
+    }
+
+    /// True until the result is on screen, which can be a moment after processing ends.
+    private func isRunning(_ experienceID: UUID) -> Bool {
+        processingExperienceIDs.contains(experienceID)
+            || runs.contains { $0.experienceID == experienceID && result(of: $0) == nil }
+    }
+
+    /// Matches loading cards to what is currently processing.
+    private func syncRuns() {
+        let processing = processingExperienceIDs
+        for index in runs.indices where runs[index].isProcessing && !processing.contains(runs[index].experienceID) {
+            runs[index].isProcessing = false
+            let run = runs[index]
+            Task { await finishRun(run) }
+        }
+        for id in processing where !runs.contains(where: { $0.experienceID == id && $0.isProcessing }) {
+            addRun(for: id)
+        }
+    }
+
+    private func addRun(for experienceID: UUID) {
+        let previous = userFlowHistory.first { $0.experienceID == experienceID }
+        let hasImage: Bool
+        if let previous {
+            hasImage = FlowHistoryCardContent(flowHistory: previous).previewImage != nil
+        } else {
+            let spec = experiences.first { $0.experience_ID == experienceID }
+                .flatMap { try? JSONDecoder().decode(OutputSpec.self, from: $0.outputSpecsJSON) }
+            hasImage = spec?.widget == "map" || spec?.widget == "photo"
+        }
+        // Always goes on top, even if the server's clock is ahead of this device's
+        let newest = feedItems.first?.date ?? .distantPast
+        runs.append(FeedRun(
+            experienceID: experienceID,
+            startedAt: max(Date(), newest.addingTimeInterval(0.001)),
+            previousResultDate: previous?.timeRun ?? .distantPast,
+            expectsImage: hasImage
+        ))
     }
 
     // MARK: - Time-based
@@ -192,32 +258,11 @@ struct HomeView: View {
         }
         .onAppear {
             startProcessingListeners()
-            syncLoadingSlotsFromProcessing()
+            syncRuns()
         }
         .onChange(of: enabledExperiences.count) { startProcessingListeners() }
         .onChange(of: authService.currentFirebaseUID) { startProcessingListeners() }
-        .onChange(of: processingExperienceIDs) { oldIDs, newIDs in
-            // Add newly processing experiences as slots
-            let added = newIDs.subtracting(oldIDs)
-            for id in added where !loadingSlotIDs.contains(id) {
-                loadingSlotIDs.insert(id, at: 0)
-            }
-            // When an experience stops processing, trigger fade-in for its slot
-            let removed = oldIDs.subtracting(newIDs)
-            for id in removed where loadingSlotIDs.contains(id) {
-                triggerFadeIn(for: id)
-                Task { await finishLoadingSlot(for: id) }
-            }
-        }
-        .onChange(of: userFlowHistory) { oldHistory, newHistory in
-            // Fallback: catch new history items whose slot is still active
-            let oldIDs = Set(oldHistory.map(\.historyID))
-            for item in newHistory where !oldIDs.contains(item.historyID) {
-                guard loadingSlotIDs.contains(item.experienceID),
-                      fadingInCards[item.experienceID] == nil else { continue }
-                triggerFadeIn(for: item.experienceID)
-            }
-        }
+        .onChange(of: processingExperienceIDs) { syncRuns() }
         .onChange(of: deepLinkFlowHistoryID) { _, newID in
             guard let id = newID,
                   let history = flowHistory.first(where: { $0.historyID == id }) else { return }
@@ -246,11 +291,11 @@ struct HomeView: View {
                     .font(.system(size: 120))
                     .position(x: -5, y: 130)
 
-                // Small time-of-day emoji — top right, partially off screen (mirrors shape-3)
+                // Small time-of-day emoji — top right, low enough to show below the status bar blur
                 Text(timeOfDayEmoji)
                     .font(.system(size: 80))
                     .rotationEffect(.degrees(8))
-                    .position(x: geo.size.width - 80, y: -5)
+                    .position(x: geo.size.width - 80, y: 25)
 
                 // Medium wildcard animal — right side, lower (mirrors shape-1)
                 Text(wildcardAnimalEmoji)
@@ -343,7 +388,7 @@ struct HomeView: View {
                         ForEach(enabledExperiences, id: \.experience_ID) { exp in
                             HomeRunButton(
                                 experience: exp,
-                                isRunning: processingStateService.processingStates[exp.experience_ID.uuidString]?.state == .processing,
+                                isRunning: isRunning(exp.experience_ID),
                                 onRun: {
                                     let localProcessingService = processingStateService
                                     let localFirebase = firebaseService
@@ -357,6 +402,7 @@ struct HomeView: View {
                                             // Push notification will trigger fetchLatestResults — no need to call it here too
                                         } catch {
                                             print("[HomeView] Run failed: \(error)")
+                                            runs.removeAll { $0.experienceID == exp.experience_ID && $0.isProcessing }
                                             runErrorMessage = error.localizedDescription
                                         }
                                     }
@@ -381,8 +427,9 @@ struct HomeView: View {
     // MARK: - Past Flows Section
 
     private var pastFlowsSection: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            if !userFlowHistory.isEmpty {
+        let items = feedItems
+        return VStack(alignment: .leading, spacing: 12) {
+            if !items.isEmpty {
                 HStack {
                     Spacer()
                     Button(action: { clearFlowHistory() }) {
@@ -393,56 +440,43 @@ struct HomeView: View {
                     .buttonStyle(.plain)
                 }
                 .padding(.horizontal, 22)
+                // Keeps its space during a first run, so the card doesn't shift when the result arrives
+                .opacity(userFlowHistory.isEmpty ? 0 : 1)
+                .disabled(userFlowHistory.isEmpty)
             }
 
             LazyVStack(spacing: 24) {
-                // One slot per loading experience — shows skeleton until result arrives,
-                // then cross-fades the completed card in at the same position.
-                ForEach(loadingSlotIDs, id: \.self) { expID in
-                    ZStack {
-                        FlowHistorySkeleton(experience: experiences.first { $0.experience_ID == expID })
-                            .opacity(fadingInCards[expID] == nil ? 1 : 0)
-                            .animation(.easeInOut(duration: 0.35), value: fadingInCards[expID] == nil)
-
-                        if let history = fadingInCards[expID] {
-                            Button { activeSheet = .flowHistory(history) } label: {
-                                FlowHistoryCard(
-                                    flowHistory: history,
-                                    experience: experiences.first { $0.experience_ID == expID },
-                                    refreshTrigger: lastRefreshDate
-                                )
-                            }
-                            .buttonStyle(.plain)
-                            .transition(.opacity)
-                        }
-                    }
-                    .padding(.horizontal, 22)
-                    .animation(.easeInOut(duration: 0.35), value: fadingInCards[expID] != nil)
-                }
-
-                if regularFlowHistory.isEmpty && loadingSlotIDs.isEmpty {
+                if items.isEmpty {
                     Text("No flows yet — run an experience to get started")
                         .font(.custom("Lexend-Regular", size: 14))
                         .foregroundStyle(Color(hex: "6d6d6d"))
                         .padding(.horizontal, 22)
                         .padding(.vertical, 20)
-                } else {
-                    ForEach(regularFlowHistory, id: \.historyID) { history in
-                        Button { activeSheet = .flowHistory(history) } label: {
-                            FlowHistoryCard(
-                                flowHistory: history,
-                                experience: experiences.first { $0.experience_ID == history.experienceID },
-                                refreshTrigger: lastRefreshDate
-                            )
-                        }
-                        .buttonStyle(.plain)
-                        .padding(.horizontal, 22)
-                        .transition(.opacity)
+                }
+
+                ForEach(items) { item in
+                    Button {
+                        if let history = item.history { activeSheet = .flowHistory(history) }
+                    } label: {
+                        FlowHistoryCard(
+                            flowHistory: item.history,
+                            experience: experiences.first { $0.experience_ID == item.experienceID },
+                            refreshTrigger: lastRefreshDate,
+                            expectsImage: item.expectsImage
+                        )
                     }
+                    .buttonStyle(.plain)
+                    .allowsHitTesting(item.history != nil)
+                    .padding(.horizontal, 22)
+                    // New cards wait for the list to make room, and removed ones leave before it closes up
+                    .transition(.asymmetric(
+                        insertion: .opacity.animation(.easeOut(duration: 0.25).delay(0.25)),
+                        removal: .opacity.animation(.easeOut(duration: 0.12))
+                    ))
                 }
             }
-            .animation(.easeInOut(duration: 0.4), value: loadingSlotIDs.count)
-            .animation(.easeInOut(duration: 0.4), value: regularFlowHistory.count)
+            .animation(.easeInOut(duration: 0.35), value: items.map(\.id))
+            .animation(.easeInOut(duration: 0.35), value: items.map { $0.history == nil })
         }
         .padding(.top, 8)
     }
@@ -471,52 +505,37 @@ struct HomeView: View {
 
     private func clearFlowHistory() {
         guard let userID = userService.currentUser?.userID else { return }
+        runs.removeAll { result(of: $0) != nil }
         flowHistoryService.deleteAllHistoryForUser(userID)
     }
 
-    /// Fetches the result of a run that just ended, then clears its slot even if
-    /// the run failed, so the skeleton never stays on screen.
-    private func finishLoadingSlot(for experienceID: UUID) async {
-        _ = try? await firebaseService?.fetchLatestResults()
-        triggerFadeIn(for: experienceID)
-        guard fadingInCards[experienceID] == nil,
-              !processingExperienceIDs.contains(experienceID) else { return }
-        withAnimation { loadingSlotIDs.removeAll { $0 == experienceID } }
+    /// Fetches the result of a run that just ended. If there isn't one, removes the loading card.
+    private func finishRun(_ run: FeedRun) async {
+        let results = (try? await firebaseService?.fetchLatestResults()) ?? []
+        if results.contains(where: { isNewResult($0, for: run) }) {
+            // The push for this result may have started saving it first, so give that time to finish
+            for _ in 0..<60 where !hasSavedResult(run) {
+                try? await Task.sleep(for: .milliseconds(250))
+            }
+        }
+        if !hasSavedResult(run) {
+            runs.removeAll { $0.id == run.id }
+        }
     }
 
-    private func triggerFadeIn(for experienceID: UUID) {
-        // Fallback or early return: if we already triggered fade for this ID, skip
-        guard fadingInCards[experienceID] == nil else { return }
-        
-        // Grab the most recent flow history for this experience ID
-        guard let history = userFlowHistory.first(where: { $0.experienceID == experienceID }) else {
-            // No history found at all, just clear the loading slot if it's no longer processing
-            if !processingExperienceIDs.contains(experienceID) {
-                if let idx = loadingSlotIDs.firstIndex(of: experienceID) {
-                    loadingSlotIDs.remove(at: idx)
-                }
-            }
-            return
-        }
+    private func isNewResult(_ result: FirebaseService.ServerResult, for run: FeedRun) -> Bool {
+        guard UUID(uuidString: result.experienceId) == run.experienceID,
+              result.processingState != "failed",
+              let generatedAt = result.generatedAt,
+              let date = try? Date(generatedAt, strategy: Date.ISO8601FormatStyle(includingFractionalSeconds: true))
+        else { return false }
+        return date > run.previousResultDate
+    }
 
-        // Only trigger the cross-fade if this history record is "fresh" (e.g. within last 60 seconds).
-        // If it's old, the user hasn't received the new result yet, so we keep the skeleton.
-        let isFresh = abs(history.timeRun.timeIntervalSinceNow) < 60
-        guard isFresh else { return }
-
-        fadingInCards[experienceID] = history
-        
-        // Remove from slot list after user has a moment to see the card
-        Task { @MainActor in
-            try? await Task.sleep(nanoseconds: 1_800_000_000)
-            // Cleanup state
-            if let idx = loadingSlotIDs.firstIndex(of: experienceID) {
-                withAnimation {
-                    _ = loadingSlotIDs.remove(at: idx)
-                }
-            }
-            fadingInCards[experienceID] = nil
-        }
+    private func hasSavedResult(_ run: FeedRun) -> Bool {
+        guard let userID = userService.currentUser?.userID else { return false }
+        let latest = flowHistoryService.getHistoryForUserAndExperience(userID: userID, experienceID: run.experienceID).first
+        return latest.map { $0.timeRun > run.previousResultDate } ?? false
     }
 }
 

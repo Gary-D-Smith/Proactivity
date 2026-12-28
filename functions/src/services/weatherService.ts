@@ -44,6 +44,8 @@ export class WeatherService {
       "current",
       "temperature_2m,relative_humidity_2m,weather_code,wind_speed_10m,is_day"
     );
+    url.searchParams.set("temperature_unit", "fahrenheit");
+    url.searchParams.set("wind_speed_unit", "mph");
 
     const response = await fetch(url.toString());
     if (!response.ok) {

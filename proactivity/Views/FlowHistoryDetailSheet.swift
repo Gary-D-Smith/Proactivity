@@ -58,7 +58,10 @@ struct FlowHistoryDetailSheet: View {
 
     private var parsedOutput: (richBody: String, shareBody: String, sources: [BasicOutput.Source]) {
         let richBody = prepareRichBody(rawMessage)
-        let shareBody = parseAIOutput(plainClean(rawMessage)).body
+        var shareBody = parseAIOutput(plainClean(rawMessage)).body
+        if case .map(let o) = detectedOutput, o.sections != nil {
+            shareBody = [o.displayName, o.placeAddress, "\n" + shareBody].compactMap { $0 }.joined(separator: "\n")
+        }
         let sources: [BasicOutput.Source]
         switch detectedOutput {
         case .map(let o):   sources = o.sources ?? []
@@ -93,9 +96,30 @@ struct FlowHistoryDetailSheet: View {
         return UIImage(contentsOfFile: url.path)
     }
 
-    private var mapPlaceName: String? {
-        if case .map(let o) = detectedOutput { return o.placeName }
-        return nil
+    private var accentColor: Color {
+        Color(hex: experience?.colorHex ?? "#FF8F1F")
+    }
+
+    /// Sections to lay out separately. Nil for older results and for a single
+    /// piece of text such as a poem, which read better as one block.
+    private var structuredSections: [ResultSection]? {
+        let sections: [ResultSection]?
+        switch detectedOutput {
+        case .map(let o):   return o.sections
+        case .photo(let o): sections = o.sections
+        case .basic(let o): sections = o.sections
+        case .raw:          sections = nil
+        }
+        guard let sections, sections.contains(where: { $0.kind != .text || $0.title != nil }) else { return nil }
+        return sections
+    }
+
+    private var hasImageHeader: Bool {
+        switch detectedOutput {
+        case .map:   return true
+        case .photo: return photoImage != nil
+        default:     return false
+        }
     }
 
     private func prepareRichBody(_ text: String) -> String {
@@ -190,102 +214,48 @@ struct FlowHistoryDetailSheet: View {
                         ScrollView {
                             VStack(alignment: .leading, spacing: 0) {
 
-                                // Map preview — snapshot (with pin) + optional place photo below
                                 if case .map(let mapOut) = detectedOutput {
-                                    VStack(spacing: 10) {
-                                        // Place name above map
-                                        Text(mapOut.displayName)
-                                            .font(.custom("Platypi", size: 16).italic().weight(.medium))
-                                            .foregroundStyle(.white)
-                                            .multilineTextAlignment(.center)
-                                            .frame(maxWidth: .infinity, alignment: .center)
-                                            .padding(.bottom, 2)
-
-                                        // Map snapshot / live map / placeholder
-                                        Group {
-                                            if let uiImage = mapSnapshotImage {
-                                                Image(uiImage: uiImage)
-                                                    .resizable()
-                                                    .scaledToFill()
-                                                    .frame(height: 160)
-                                                    .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
-                                            } else if let lat = mapOut.latitude, let lon = mapOut.longitude {
-                                                let coord = CLLocationCoordinate2D(latitude: lat, longitude: lon)
-                                                Map(position: .constant(.region(MKCoordinateRegion(
-                                                    center: coord,
-                                                    latitudinalMeters: 600,
-                                                    longitudinalMeters: 600
-                                                )))) {
-                                                    Marker(mapOut.placeName, coordinate: coord).tint(.red)
-                                                }
-                                                .disabled(true)
-                                                .frame(height: 160)
-                                                .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
-                                            } else {
-                                                RoundedRectangle(cornerRadius: 14, style: .continuous)
-                                                    .fill(Color(hex: "2a2a2a"))
-                                                    .frame(height: 160)
-                                                    .overlay {
-                                                        Image(systemName: "map")
-                                                            .font(.system(size: 36, weight: .light))
-                                                            .foregroundStyle(Color(hex: "555555"))
-                                                    }
-                                            }
-                                        }
-                                        .contentShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
-                                        .onTapGesture { openInMaps() }
-
-                                        // Place photo from Google Places (if available)
-                                        if let placePhoto = photoImage {
-                                            Image(uiImage: placePhoto)
-                                                .resizable()
-                                                .scaledToFill()
-                                                .frame(height: 200)
-                                                .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
-                                                .contentShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
-                                                .onTapGesture { selectedZoomImage = IdentifiableImage(image: placePhoto) }
-                                        }
-                                    }
-                                    .padding(.horizontal, 22)
-                                    .padding(.top, 20)
+                                    placeHeader(mapOut)
+                                        .padding(.horizontal, 22)
+                                        .padding(.top, 18)
+                                        .padding(.bottom, 16)
                                 }
 
-                                // Photo preview
                                 if case .photo(let photoOut) = detectedOutput, let uiImage = photoImage {
-                                    VStack(spacing: 12) {
-                                        if let title = photoOut.imageTitle, !title.isEmpty {
-                                            Text(title)
-                                                .font(.custom("Platypi", size: 16).italic().weight(.medium))
-                                                .foregroundStyle(.white)
-                                                .multilineTextAlignment(.center)
+                                    VStack(alignment: .leading, spacing: 16) {
+                                        zoomablePhoto(uiImage)
+                                        // The result's own headline takes the title's place
+                                        if let title = photoOut.imageTitle, !title.isEmpty,
+                                           photoOut.sections?.contains(where: { $0.kind == .headline }) != true {
+                                            ResultHeadline(text: title, size: 20, color: accentColor)
                                         }
-
-                                        Image(uiImage: uiImage)
-                                            .resizable()
-                                            .scaledToFill()
-                                            .frame(height: 200)
-                                            .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
-                                            .contentShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
-                                            .onTapGesture { selectedZoomImage = IdentifiableImage(image: uiImage) }
                                     }
                                     .padding(.horizontal, 22)
-                                    .padding(.top, 20)
+                                    .padding(.top, 18)
+                                    .padding(.bottom, 16)
                                 }
 
-                                AppMarkdownText(
-                                    text: parsedOutput.richBody,
-                                    fontSize: 12,
-                                    color: .white,
-                                    fontName: { if case .basic = detectedOutput { return "Platypi" }; return "Lexend" }(),
-                                    italic: { if case .basic = detectedOutput { return true }; return false }()
-                                )
-                                .padding(.horizontal, 22)
-                                .padding(.top, 28)
-                                .padding(.bottom, parsedOutput.sources.isEmpty ? 28 : 16)
+                                if let sections = structuredSections {
+                                    if hasImageHeader { ResultDivider().padding(.horizontal, 22) }
+                                    ResultSectionsView(sections: sections, color: accentColor)
+                                        .padding(.horizontal, 22)
+                                        .padding(.bottom, parsedOutput.sources.isEmpty ? 12 : 0)
+                                } else {
+                                    AppMarkdownText(
+                                        text: parsedOutput.richBody,
+                                        fontSize: 12,
+                                        color: .white,
+                                        fontName: { if case .basic = detectedOutput { return "Platypi" }; return "Lexend" }(),
+                                        italic: { if case .basic = detectedOutput { return true }; return false }()
+                                    )
+                                    .padding(.horizontal, 22)
+                                    .padding(.top, hasImageHeader ? 4 : 28)
+                                    .padding(.bottom, parsedOutput.sources.isEmpty ? 28 : 16)
+                                }
 
                                 if !parsedOutput.sources.isEmpty {
                                     Rectangle()
-                                        .fill(Color(hex: "333333"))
+                                        .fill(.white.opacity(0.09))
                                         .frame(height: 1)
                                         .padding(.horizontal, 22)
 
@@ -404,6 +374,97 @@ struct FlowHistoryDetailSheet: View {
             }
             .presentationBackground(.clear)
         }
+    }
+
+    // MARK: - Place & photo
+
+    /// The place's photo with the map in its corner, or just the map if there is no photo
+    private func placeHeader(_ mapOut: MapOutput) -> some View {
+        VStack(alignment: .leading, spacing: 16) {
+            if let placePhoto = photoImage {
+                zoomablePhoto(placePhoto)
+                    .overlay(alignment: .bottomTrailing) {
+                        if mapSnapshotImage != nil {
+                            Button { openInMaps() } label: {
+                                mapPreview(mapOut)
+                                    .frame(width: 76, height: 76)
+                                    .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                                    .overlay(
+                                        RoundedRectangle(cornerRadius: 12, style: .continuous)
+                                            .stroke(Color(hex: "1a1a1a"), lineWidth: 3)
+                                    )
+                                    .contentShape(Rectangle())
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityLabel("Open in Maps")
+                            .padding(10)
+                        }
+                    }
+            } else {
+                Button { openInMaps() } label: {
+                    mapPreview(mapOut)
+                        .frame(maxWidth: .infinity)
+                        .frame(height: 200)
+                        .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Open in Maps")
+            }
+
+            Button { openInMaps() } label: {
+                VStack(alignment: .leading, spacing: 3) {
+                    ResultHeadline(text: mapOut.displayName, size: 20, color: accentColor)
+                    if !mapOut.addressLine.isEmpty { ResultDetailText(text: mapOut.addressLine) }
+                }
+                .multilineTextAlignment(.leading)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityHint("Opens in Maps")
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    @ViewBuilder
+    private func mapPreview(_ mapOut: MapOutput) -> some View {
+        if let uiImage = mapSnapshotImage {
+            Color.clear.overlay {
+                Image(uiImage: uiImage)
+                    .resizable()
+                    .scaledToFill()
+            }
+        } else if let lat = mapOut.latitude, let lon = mapOut.longitude {
+            let coord = CLLocationCoordinate2D(latitude: lat, longitude: lon)
+            Map(position: .constant(.region(MKCoordinateRegion(
+                center: coord,
+                latitudinalMeters: 600,
+                longitudinalMeters: 600
+            )))) {
+                Marker(mapOut.placeName, coordinate: coord).tint(.red)
+            }
+            .allowsHitTesting(false)
+        } else {
+            Color(hex: "2a2a2a")
+                .overlay {
+                    Image(systemName: "map")
+                        .font(.system(size: 36, weight: .light))
+                        .foregroundStyle(Color(hex: "555555"))
+                }
+        }
+    }
+
+    private func zoomablePhoto(_ uiImage: UIImage) -> some View {
+        Color.clear
+            .frame(height: 200)
+            .overlay {
+                Image(uiImage: uiImage)
+                    .resizable()
+                    .scaledToFill()
+            }
+            .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+            .contentShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+            .onTapGesture { selectedZoomImage = IdentifiableImage(image: uiImage) }
     }
 
     // MARK: - Actions

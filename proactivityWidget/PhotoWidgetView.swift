@@ -84,7 +84,8 @@ struct PhotoWidgetView: View {
                 .font(.custom("Lexend-Bold", size: 11))
                 .foregroundStyle(.black)
                 .multilineTextAlignment(.center)
-                .lineLimit(2)
+                .lineLimit(3)
+                .minimumScaleFactor(0.75)
                 .padding(.horizontal, 10)
             
             Spacer()
@@ -108,8 +109,8 @@ struct PhotoWidgetView: View {
                     .font(.custom("Lexend-Bold", size: 11))
                     .foregroundStyle(.black)
                     .multilineTextAlignment(.leading)
-                    .lineLimit(2)
-                    .fixedSize(horizontal: false, vertical: true)
+                    .lineLimit(5)
+                    .minimumScaleFactor(0.75)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.trailing, 12)
@@ -141,6 +142,7 @@ struct PhotoWidgetView: View {
                 .foregroundStyle(.black)
                 .multilineTextAlignment(.center)
                 .lineLimit(3)
+                .minimumScaleFactor(0.75)
                 .padding(.horizontal, 24)
             
             Spacer()

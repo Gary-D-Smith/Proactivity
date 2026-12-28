@@ -22,6 +22,7 @@ struct BasicOutput: Codable {
     let emoji: String?
     let message: String
     let sources: [Source]?
+    var sections: [ResultSection]? = nil
 
     struct Source: Codable {
         let title: String
@@ -35,13 +36,16 @@ struct BasicOutput: Codable {
         emoji   = try? c.decode(String.self, forKey: .emoji)
         message = try c.decode(String.self, forKey: .message)
         sources = try? c.decode([Source].self, forKey: .sources)
+        sections = try? c.decode([ResultSection].self, forKey: .sections)
     }
 
-    init(style: String = "basic", emoji: String? = nil, message: String, sources: [Source]? = nil) {
+    init(style: String = "basic", emoji: String? = nil, message: String, sources: [Source]? = nil,
+         sections: [ResultSection]? = nil) {
         self.style   = style
         self.emoji   = emoji
         self.message = message
         self.sources = sources
+        self.sections = sections
     }
 }
 
@@ -52,16 +56,25 @@ struct MapOutput: Codable {
     let tagline: String?
     let placeName: String
     let shortName: String?
-    let latitude: Double?             // resolved via MKLocalSearch after save
-    let longitude: Double?
-    let mapSnapshotFilename: String?  // cached Apple Maps snapshot in App Group
+    var latitude: Double?             // resolved via MKLocalSearch after save
+    var longitude: Double?
+    var mapSnapshotFilename: String?  // cached Apple Maps snapshot in App Group
     let placePhotoUrl: String?        // Google Places photo URL (from server)
-    let placePhotoFilename: String?   // cached Google Places photo in App Group
+    var placePhotoFilename: String?   // cached Google Places photo in App Group
     let imageTitle: String?          // name of place/app for widget
     let shortCaption: String?        // max 6 words for widget
     let sources: [BasicOutput.Source]?
+    var sections: [ResultSection]? = nil
+    var placeAddress: String? = nil   // from Google Places
+    var distanceMiles: Double? = nil  // from the user when the result was made
 
     var displayName: String { shortName ?? placeName }
+
+    /// "14 Witherspoon St, Princeton · 0.5 miles"
+    var addressLine: String {
+        let distance = distanceMiles.map { "\($0.formatted(.number.precision(.fractionLength(0...1)))) \($0 == 1 ? "mile" : "miles")" }
+        return [placeAddress, distance].compactMap { $0 }.joined(separator: " · ")
+    }
 
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -79,6 +92,9 @@ struct MapOutput: Codable {
         imageTitle          = try? c.decode(String.self, forKey: .imageTitle)
         shortCaption        = try? c.decode(String.self, forKey: .shortCaption)
         sources             = try? c.decode([BasicOutput.Source].self, forKey: .sources)
+        sections            = try? c.decode([ResultSection].self, forKey: .sections)
+        placeAddress        = try? c.decode(String.self, forKey: .placeAddress)
+        distanceMiles       = try? c.decode(Double.self, forKey: .distanceMiles)
     }
 
     init(style: String = "map", emoji: String? = nil, message: String, tagline: String? = nil,
@@ -102,24 +118,22 @@ struct MapOutput: Codable {
     }
 
     func withCoordinates(latitude: Double, longitude: Double) -> MapOutput {
-        MapOutput(style: style, emoji: emoji, message: message, tagline: tagline,
-                  placeName: placeName, shortName: shortName, latitude: latitude, longitude: longitude,
-                  mapSnapshotFilename: mapSnapshotFilename, placePhotoUrl: placePhotoUrl,
-                  placePhotoFilename: placePhotoFilename, imageTitle: imageTitle, shortCaption: shortCaption, sources: sources)
+        var copy = self
+        copy.latitude = latitude
+        copy.longitude = longitude
+        return copy
     }
 
     func withSnapshot(_ filename: String) -> MapOutput {
-        MapOutput(style: style, emoji: emoji, message: message, tagline: tagline,
-                  placeName: placeName, shortName: shortName, latitude: latitude, longitude: longitude,
-                  mapSnapshotFilename: filename, placePhotoUrl: placePhotoUrl,
-                  placePhotoFilename: placePhotoFilename, imageTitle: imageTitle, shortCaption: shortCaption, sources: sources)
+        var copy = self
+        copy.mapSnapshotFilename = filename
+        return copy
     }
 
     func withPlacePhoto(_ filename: String) -> MapOutput {
-        MapOutput(style: style, emoji: emoji, message: message, tagline: tagline,
-                  placeName: placeName, shortName: shortName, latitude: latitude, longitude: longitude,
-                  mapSnapshotFilename: mapSnapshotFilename, placePhotoUrl: placePhotoUrl,
-                  placePhotoFilename: filename, imageTitle: imageTitle, shortCaption: shortCaption, sources: sources)
+        var copy = self
+        copy.placePhotoFilename = filename
+        return copy
     }
 }
 
@@ -129,11 +143,12 @@ struct PhotoOutput: Codable {
     let message: String
     let imageQuery: String?
     let imageQueryFallback: String?
-    let imageUrl: String?
-    let imageCacheFilename: String?
+    var imageUrl: String?
+    var imageCacheFilename: String?
     let imageTitle: String?
     let shortCaption: String?
     let sources: [BasicOutput.Source]?
+    var sections: [ResultSection]? = nil
 
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -147,6 +162,7 @@ struct PhotoOutput: Codable {
         imageTitle          = try? c.decode(String.self, forKey: .imageTitle)
         shortCaption       = try? c.decode(String.self, forKey: .shortCaption)
         sources            = try? c.decode([BasicOutput.Source].self, forKey: .sources)
+        sections           = try? c.decode([ResultSection].self, forKey: .sections)
     }
 
     init(style: String = "photo", emoji: String? = nil, message: String,
@@ -166,86 +182,27 @@ struct PhotoOutput: Codable {
     }
 
     func withCacheFilename(_ filename: String) -> PhotoOutput {
-        PhotoOutput(style: style, emoji: emoji, message: message,
-                    imageQuery: imageQuery, imageQueryFallback: imageQueryFallback,
-                    imageUrl: imageUrl, imageCacheFilename: filename,
-                    imageTitle: imageTitle, shortCaption: shortCaption, sources: sources)
+        var copy = self
+        copy.imageCacheFilename = filename
+        return copy
     }
 }
 
 // MARK: - Flow History Card View
 
+/// One card in the Home feed. It shows a loading state while `flowHistory` is nil and turns
+/// into the result in place, so the border and footer never move to a different card.
 struct FlowHistoryCard: View {
-    let flowHistory: FlowHistory
+    let flowHistory: FlowHistory?
     let experience: Experience?
     let refreshTrigger: Date?
+    /// Whether the loading state should leave room for an image.
+    var expectsImage = false
 
-    private var outputMessage: String {
-        guard let outputString = flowHistory.getOutputAsString() else {
-            return "No output available"
-        }
-        var message: String
-        if let mapOutput = try? flowHistory.getOutputAsJSON(MapOutput.self), !mapOutput.placeName.isEmpty {
-            message = mapOutput.message
-        } else if let photoOutput = try? flowHistory.getOutputAsJSON(PhotoOutput.self), photoOutput.style == "photo" {
-            message = photoOutput.message
-        } else if let basicOutput = try? flowHistory.getOutputAsJSON(BasicOutput.self) {
-            if let nestedData = basicOutput.message.data(using: .utf8),
-               let nested = try? JSONDecoder().decode(BasicOutput.self, from: nestedData) {
-                message = nested.message
-            } else {
-                message = basicOutput.message
-            }
-        } else {
-            message = outputString
-        }
-        return cleanMarkdown(message)
-    }
+    private var accent: Color { Color(hex: experience?.colorHex ?? "#444444") }
 
-    private func cleanMarkdown(_ text: String) -> String {
-        var s = text
-        // Strip leading title line
-        if let match = s.range(of: #"^([^#\n][^\n]{2,120})\n\n"#, options: .regularExpression) {
-            let candidate = String(s[match]).trimmingCharacters(in: .whitespacesAndNewlines)
-            if !candidate.hasSuffix(".") && !candidate.hasSuffix("?") && !candidate.hasSuffix("!") && !candidate.hasSuffix(":") {
-                s.removeSubrange(match)
-            }
-        }
-        // Strip ## headings per line
-        if let regex = try? NSRegularExpression(pattern: #"^#{1,6}\s+"#, options: .anchorsMatchLines) {
-            s = regex.stringByReplacingMatches(in: s, range: NSRange(s.startIndex..., in: s), withTemplate: "")
-        }
-        s = s.replacingOccurrences(of: #"\*\*([^*]+)\*\*"#, with: "$1", options: .regularExpression)
-        s = s.replacingOccurrences(of: #"(?<!\*)\*([^*]+)\*(?!\*)"#, with: "$1", options: .regularExpression)
-        s = s.replacingOccurrences(of: #"\n{3,}"#, with: "\n\n", options: .regularExpression)
-        // Strip HTML tags and citation markers
-        s = s.replacingOccurrences(of: #"<[^>]+>"#, with: "", options: .regularExpression)
-        s = s.replacingOccurrences(of: #"\[\[\d+\]\]"#, with: "", options: .regularExpression)
-        return s.trimmingCharacters(in: .whitespacesAndNewlines)
-    }
-
-    private var previewImage: UIImage? {
-        if let mapOut = try? flowHistory.getOutputAsJSON(MapOutput.self), !mapOut.placeName.isEmpty {
-            // Card always shows the Apple Maps snapshot
-            if let filename = mapOut.mapSnapshotFilename,
-               let url = WidgetDataService.shared.imageURLInAppGroup(filename: filename) {
-                return UIImage(contentsOfFile: url.path)
-            }
-        }
-        if let photoOut = try? flowHistory.getOutputAsJSON(PhotoOutput.self),
-           photoOut.style == "photo",
-           let filename = photoOut.imageCacheFilename,
-           let url = WidgetDataService.shared.imageURLInAppGroup(filename: filename) {
-            return UIImage(contentsOfFile: url.path)
-        }
-        return nil
-    }
-
-    private var tabLabel: String {
-        experience?.title ?? flowHistory.title
-    }
-
-    private var relativeTime: String {
+    private var statusLabel: String {
+        guard let flowHistory else { return "Running..." }
         let now = refreshTrigger ?? Date()
         // If the run time is in the future (skew) or very fresh, just say "now"
         if flowHistory.timeRun >= now.addingTimeInterval(-1) {
@@ -256,14 +213,51 @@ struct FlowHistoryCard: View {
         return formatter.localizedString(for: flowHistory.timeRun, relativeTo: now)
     }
 
-    private var chipLabel: String {
-        let emoji = experience?.img ?? ""
-        let title = experience?.title ?? flowHistory.title
-        return emoji.isEmpty ? title : "\(emoji) \(title)"
+    /// The loading bars leave before the text appears, so the two never overlap.
+    private var contentTransition: AnyTransition {
+        .asymmetric(
+            insertion: .opacity.animation(.easeOut(duration: 0.25).delay(0.1)),
+            removal: .opacity.animation(.easeOut(duration: 0.15))
+        )
     }
 
     var body: some View {
-        ZStack(alignment: .topLeading) {
+        VStack(alignment: .leading, spacing: 0) {
+            ZStack(alignment: .topLeading) {
+                if let flowHistory {
+                    FlowHistoryCardContent(flowHistory: flowHistory)
+                        .transition(contentTransition)
+                } else {
+                    FlowHistoryLoadingContent(expectsImage: expectsImage)
+                        .transition(contentTransition)
+                }
+            }
+
+            // Footer
+            HStack(alignment: .center, spacing: 6) {
+                if let exp = experience {
+                    Text(exp.img.isEmpty ? "" : exp.img + "\u{FE0E}")
+                        .font(.custom("NotoEmoji-Regular", size: 14))
+                        .fontWeight(.black)
+                        .foregroundStyle(Color(hex: exp.colorHex ?? "#FF8F1F"))
+                    Text(exp.title.uppercased())
+                        .font(.custom("Lexend-Regular", size: 10).weight(.semibold))
+                        .foregroundStyle(Color(hex: exp.colorHex ?? "#6d6d6d").opacity(0.8))
+                        .tracking(1.5)
+                }
+
+                Spacer()
+
+                Text(statusLabel)
+                    .font(.custom("Platypi", size: 11).italic().weight(.light))
+                    .foregroundStyle(Color(hex: "6d6d6d"))
+                    .contentTransition(.opacity)
+                    .geometryGroup()
+            }
+            .padding(.horizontal, 20)
+            .padding(.bottom, 18)
+        }
+        .background {
             RoundedRectangle(cornerRadius: 20, style: .continuous)
                 .fill(
                     LinearGradient(
@@ -281,8 +275,8 @@ struct FlowHistoryCard: View {
                 .stroke(
                     LinearGradient(
                         stops: [
-                            .init(color: Color(hex: experience?.colorHex ?? "#444444").opacity(0.8), location: 0.0),
-                            .init(color: Color(hex: experience?.colorHex ?? "#444444").opacity(0.3), location: 0.2),
+                            .init(color: accent.opacity(0.8), location: 0.0),
+                            .init(color: accent.opacity(0.3), location: 0.2),
                             .init(color: .clear, location: 0.5)
                         ],
                         startPoint: .topLeading,
@@ -290,183 +284,213 @@ struct FlowHistoryCard: View {
                     ),
                     lineWidth: 1.0
                 )
-
-            // Content
-            VStack(alignment: .leading, spacing: 0) {
-                // Image preview if any
-                if let img = previewImage {
-                    Image(uiImage: img)
-                        .resizable()
-                        .scaledToFill()
-                        .frame(maxWidth: .infinity)
-                        .frame(height: 120)
-                        .clipped()
-                        .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
-                        .padding(.horizontal, 16)
-                        .padding(.top, 16)
-                        .padding(.bottom, 10)
-                }
-
-                // Place name for map results
-                if let mapOut = try? flowHistory.getOutputAsJSON(MapOutput.self), !mapOut.placeName.isEmpty {
-                    Text(mapOut.displayName)
-                        .font(.custom("Platypi", size: 13).italic().weight(.medium))
-                        .foregroundStyle(Color(white: 0.6))
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .padding(.horizontal, 20)
-                        .padding(.bottom, 6)
-                }
-
-                // Image title for photo results
-                if let photoOut = try? flowHistory.getOutputAsJSON(PhotoOutput.self),
-                   photoOut.style == "photo",
-                   let title = photoOut.imageTitle, !title.isEmpty {
-                    Text(title)
-                        .font(.custom("Platypi", size: 13).italic().weight(.medium))
-                        .foregroundStyle(Color(white: 0.6))
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .padding(.horizontal, 20)
-                        .padding(.top, previewImage == nil ? 16 : 0)
-                        .padding(.bottom, 6)
-                }
-
-                // Output text — truncated to 3 lines
-                let isPhotoOutput = (try? flowHistory.getOutputAsJSON(PhotoOutput.self))?.style == "photo"
-                Text(outputMessage)
-                    .font(previewImage == nil && !isPhotoOutput ? .custom("Platypi", size: 14).italic() : .custom("Lexend-Regular", size: 14))
-                    .foregroundStyle(.white)
-                    .lineSpacing(4)
-                    .lineLimit(3)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(.horizontal, 20)
-                    .padding(.top, (previewImage == nil && (try? flowHistory.getOutputAsJSON(MapOutput.self)) == nil && (try? flowHistory.getOutputAsJSON(PhotoOutput.self))?.imageTitle == nil) ? 14 : 0)
-                    .padding(.bottom, 14)
-                
-                // Footer
-                HStack(alignment: .center, spacing: 6) {
-                    if let exp = experience {
-                        Text(exp.img.isEmpty ? "" : exp.img + "\u{FE0E}")
-                            .font(.custom("NotoEmoji-Regular", size: 14))
-                            .fontWeight(.black)
-                            .foregroundStyle(Color(hex: exp.colorHex ?? "#FF8F1F"))
-                        Text(exp.title.uppercased())
-                            .font(.custom("Lexend-Regular", size: 10).weight(.semibold))
-                            .foregroundStyle(Color(hex: exp.colorHex ?? "#6d6d6d").opacity(0.8))
-                            .tracking(1.5)
-                    }
-
-                    Spacer()
-
-                    Text(relativeTime)
-                        .font(.custom("Platypi", size: 11).italic().weight(.light))
-                        .foregroundStyle(Color(hex: "6d6d6d"))
-                }
-                .padding(.horizontal, 20)
-                .padding(.bottom, 18)
-            }
         }
         .padding(.top, 10)
         .contentShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
     }
 }
 
-// MARK: - Loading Skeleton View
+// MARK: - Card Result Content
 
-struct FlowHistorySkeleton: View {
-    var experience: Experience? = nil
-    @State private var opacity: Double = 0.15
+/// Shows only the main line of a result, chosen the same way as in the small widgets.
+/// The rest is in the detail sheet.
+struct FlowHistoryCardContent: View {
+    let flowHistory: FlowHistory
+
+    private enum Preview {
+        case line(String)
+        case items([ResultSection])
+        case place(name: String, caption: String)
+    }
+
+    private var preview: Preview {
+        if let mapOut = try? flowHistory.getOutputAsJSON(MapOutput.self), !mapOut.placeName.isEmpty {
+            return .place(name: mapOut.displayName, caption: caption(mapOut.shortCaption, orFrom: mapOut.message))
+        }
+        if let photoOut = try? flowHistory.getOutputAsJSON(PhotoOutput.self), photoOut.style == "photo" {
+            return .place(name: photoOut.imageTitle ?? "", caption: caption(photoOut.shortCaption, orFrom: photoOut.message))
+        }
+        guard let basicOutput = try? flowHistory.getOutputAsJSON(BasicOutput.self) else {
+            return .line(firstParagraph(flowHistory.getOutputAsString() ?? "No output available"))
+        }
+        let sections = basicOutput.sections ?? []
+        let items = sections.filter { $0.kind == .item }
+        if !items.isEmpty {
+            return .items(Array(items.prefix(2)))
+        }
+        if let headline = sections.first(where: { $0.kind == .headline }) {
+            return .line(headline.text)
+        }
+        if let nestedData = basicOutput.message.data(using: .utf8),
+           let nested = try? JSONDecoder().decode(BasicOutput.self, from: nestedData) {
+            return .line(firstParagraph(nested.message))
+        }
+        return .line(firstParagraph(basicOutput.message))
+    }
+
+    private func caption(_ caption: String?, orFrom message: String) -> String {
+        if let caption, !caption.isEmpty { return caption }
+        return firstParagraph(message)
+    }
+
+    private func firstParagraph(_ text: String) -> String {
+        let cleaned = cleanMarkdown(text)
+        guard let blankLine = cleaned.range(of: #"\n\s*\n"#, options: .regularExpression) else { return cleaned }
+        return String(cleaned[..<blankLine.lowerBound])
+    }
+
+    private func cleanMarkdown(_ text: String) -> String {
+        var s = text
+        // Strip leading title line
+        if let match = s.range(of: #"^([^#\n][^\n]{2,120})\n\n"#, options: .regularExpression) {
+            let candidate = String(s[match]).trimmingCharacters(in: .whitespacesAndNewlines)
+            if !candidate.hasSuffix(".") && !candidate.hasSuffix("?") && !candidate.hasSuffix("!") && !candidate.hasSuffix(":") {
+                s.removeSubrange(match)
+            }
+        }
+        // Strip ## headings per line
+        if let regex = try? NSRegularExpression(pattern: #"^#{1,6}\s+"#, options: .anchorsMatchLines) {
+            s = regex.stringByReplacingMatches(in: s, range: NSRange(s.startIndex..., in: s), withTemplate: "")
+        }
+        s = s.replacingOccurrences(of: #"\*\*([^*]+)\*\*"#, with: "$1", options: .regularExpression)
+        s = s.replacingOccurrences(of: #"(?<!\*)\*([^*]+)\*(?!\*)"#, with: "$1", options: .regularExpression)
+        // Strip HTML tags and citation markers
+        s = s.replacingOccurrences(of: #"<[^>]+>"#, with: "", options: .regularExpression)
+        s = s.replacingOccurrences(of: #"\[\[\d+\]\]"#, with: "", options: .regularExpression)
+        return s.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    var previewImage: UIImage? {
+        if let mapOut = try? flowHistory.getOutputAsJSON(MapOutput.self), !mapOut.placeName.isEmpty {
+            // Card always shows the Apple Maps snapshot
+            if let filename = mapOut.mapSnapshotFilename,
+               let url = WidgetDataService.shared.imageURLInAppGroup(filename: filename) {
+                return UIImage(contentsOfFile: url.path)
+            }
+        }
+        if let photoOut = try? flowHistory.getOutputAsJSON(PhotoOutput.self),
+           photoOut.style == "photo",
+           let filename = photoOut.imageCacheFilename,
+           let url = WidgetDataService.shared.imageURLInAppGroup(filename: filename) {
+            return UIImage(contentsOfFile: url.path)
+        }
+        return nil
+    }
 
     var body: some View {
-        ZStack(alignment: .topLeading) {
-            RoundedRectangle(cornerRadius: 20, style: .continuous)
-                .fill(
-                    LinearGradient(
-                        stops: [
-                            .init(color: .clear, location: 0.75),
-                            .init(color: Color(white: 0.3).opacity(0.15), location: 1.0)
-                        ],
-                        startPoint: .top,
-                        endPoint: .bottom
-                    )
-                )
-            
-            // Faint gradient border
-            RoundedRectangle(cornerRadius: 20, style: .continuous)
-                .stroke(
-                    LinearGradient(
-                        stops: [
-                            .init(color: Color(hex: experience?.colorHex ?? "#d9d9d9").opacity(0.65), location: 0.0),
-                            .init(color: Color(hex: experience?.colorHex ?? "#d9d9d9").opacity(0.2), location: 0.2),
-                            .init(color: .clear, location: 0.5)
-                        ],
-                        startPoint: .topLeading,
-                        endPoint: UnitPoint(x: 0.8, y: 0.8)
-                    ),
-                    lineWidth: 1.0
-                )
+        VStack(alignment: .leading, spacing: 0) {
+            // Image preview if any
+            if let img = previewImage {
+                Image(uiImage: img)
+                    .resizable()
+                    .scaledToFill()
+                    .frame(maxWidth: .infinity)
+                    .frame(height: 120)
+                    .clipped()
+                    .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                    .padding(.horizontal, 16)
+                    .padding(.top, 16)
+                    .padding(.bottom, 10)
+            }
 
-            VStack(alignment: .leading, spacing: 0) {
-                let visualCategories: Set<String> = ["touch_grass", "side_quest", "gym_rat"]
-                let likelyHasVisual = experience.map { visualCategories.contains($0.category ?? "") } ?? true
-                
-                // Image/Map Placeholder - only if likely to have one
-                if likelyHasVisual {
-                    RoundedRectangle(cornerRadius: 10, style: .continuous)
-                        .fill(Color(hex: "d9d9d9").opacity(opacity))
-                        .frame(maxWidth: .infinity)
-                        .frame(height: 120)
-                        .padding(.horizontal, 16)
-                        .padding(.top, 16)
-                        .padding(.bottom, 12)
-                }
+            Group {
+                switch preview {
+                case .line(let text):
+                    mainText(text)
+                        .lineLimit(3)
 
-                // 3 Body lines
-                VStack(spacing: 10) {
-                    ForEach(0..<3, id: \.self) { _ in
-                        RoundedRectangle(cornerRadius: 5)
-                            .fill(Color(hex: "d9d9d9").opacity(opacity))
-                            .frame(maxWidth: .infinity)
-                            .frame(height: 16)
+                case .items(let items):
+                    VStack(alignment: .leading, spacing: 10) {
+                        ForEach(items, id: \.self) { item in
+                            VStack(alignment: .leading, spacing: 2) {
+                                mainText(item.title ?? item.text)
+                                    .lineLimit(2)
+                                if let detail = item.shortTime.isEmpty ? item.place : item.shortTime {
+                                    grayText(detail)
+                                }
+                            }
+                        }
+                    }
+
+                case .place(let name, let caption):
+                    VStack(alignment: .leading, spacing: 4) {
+                        if !name.isEmpty { grayText(name) }
+                        mainText(caption)
+                            .lineLimit(2)
                     }
                 }
-                .padding(.horizontal, 20)
-                .padding(.top, likelyHasVisual ? 0 : 22)
-                .padding(.bottom, 20)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, 20)
+            .padding(.top, previewImage == nil ? 14 : 0)
+            .padding(.bottom, 14)
+        }
+    }
 
-                // Footer Placeholder
-                HStack(alignment: .center, spacing: 6) {
-                    if let exp = experience {
-                        Text(exp.img.isEmpty ? "" : exp.img + "\u{FE0E}")
-                            .font(.custom("NotoEmoji-Regular", size: 14))
-                            .fontWeight(.black)
-                            .foregroundStyle(Color(hex: exp.colorHex ?? "#FF8F1F"))
-                        Text(exp.title.uppercased())
-                            .font(.custom("Lexend-Regular", size: 10).weight(.semibold))
-                            .foregroundStyle(Color(hex: exp.colorHex ?? "#6d6d6d").opacity(0.8))
-                            .tracking(1.5)
-                    } else {
-                        RoundedRectangle(cornerRadius: 4)
-                            .fill(Color(hex: "d9d9d9").opacity(opacity * 2))
-                            .frame(width: 100, height: 14)
-                    }
-                    
-                    Spacer()
-                    
-                    // Always show "running..." or skeleton for age
-                    Text("Running...")
-                        .font(.custom("Platypi", size: 11).italic().weight(.light))
-                        .foregroundStyle(Color(hex: "6d6d6d").opacity(opacity * 3))
-                }
-                .padding(.horizontal, 20)
-                .padding(.bottom, 20)
-            }
-        }
-        .padding(.top, 10)
-        .onAppear {
-            withAnimation(.easeInOut(duration: 1.2).repeatForever(autoreverses: true)) {
-                opacity = 0.35
-            }
-        }
+    private func mainText(_ text: String) -> some View {
+        Text(text)
+            .font(.custom("Platypi", size: 14).italic())
+            .foregroundStyle(.white)
+            .lineSpacing(4)
+    }
+
+    private func grayText(_ text: String) -> some View {
+        Text(text)
+            .font(.custom("Lexend-Regular", size: 11))
+            .foregroundStyle(Color(white: 0.6))
+            .lineLimit(1)
     }
 }
 
+// MARK: - Card Loading Content
+
+/// Placeholder bars sized with the same fonts as the result, so the card is about as tall
+/// as the finished one at any text size.
+struct FlowHistoryLoadingContent: View {
+    let expectsImage: Bool
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            if expectsImage {
+                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                    .fill(.white)
+                    .frame(height: 120)
+                    .padding(.horizontal, -4)
+                    .padding(.top, 16)
+                    .padding(.bottom, 10)
+
+                bar(font: .custom("Lexend-Regular", size: 11), trailingInset: 180)
+                    .padding(.bottom, 4)
+            }
+
+            VStack(alignment: .leading, spacing: 4) {
+                ForEach(expectsImage ? [90] : [0, 110], id: \.self) { inset in
+                    bar(font: .custom("Platypi", size: 14).italic(), trailingInset: inset)
+                }
+            }
+            .padding(.top, expectsImage ? 0 : 14)
+            .padding(.bottom, 14)
+        }
+        .padding(.horizontal, 20)
+        .phaseAnimator([0.09, 0.2]) { content, opacity in
+            content.opacity(opacity)
+        } animation: { _ in
+            .easeInOut(duration: 1.1)
+        }
+        // Keeps the slow pulse from also animating the bars' position when the card moves
+        .geometryGroup()
+        .accessibilityHidden(true)
+    }
+
+    private func bar(font: Font, trailingInset: CGFloat) -> some View {
+        Text(" ")
+            .font(font)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .overlay {
+                RoundedRectangle(cornerRadius: 5, style: .continuous)
+                    .fill(.white)
+                    .padding(.vertical, 3)
+                    .padding(.trailing, trailingInset)
+            }
+    }
+}

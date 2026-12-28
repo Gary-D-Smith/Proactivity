@@ -22,7 +22,7 @@ import {
 import { anthropicService, anthropicApiKey } from "./services/anthropic";
 import { pushService } from "./services/pushService";
 import { contextResolver } from "./services/contextResolver";
-import { searchImage, unsplashKey, placesApiKey } from "./services/imageSearch";
+import { findPlace, searchImage, unsplashKey, placesApiKey } from "./services/imageSearch";
 import { getExperience } from "./services/experienceStore";
 import { processConditionTriggers } from "./scheduled/triggerProcessor";
 import { requireUid, isFromCloudTasks } from "./utils/auth";
@@ -142,7 +142,7 @@ async function executeExperienceForUser(
     );
 
     // For photo widgets: resolve imageQuery → imageUrl (Places first, Unsplash fallback)
-    // For map widgets: fetch a venue photo (Places only) and inject as placePhotoUrl
+    // For map widgets: add the place's Google Maps photo, address and distance
     let resolvedResult = result;
     const widget = experience.outputSpec?.widget;
     if (widget === "photo" || widget === "map") {
@@ -152,8 +152,8 @@ async function executeExperienceForUser(
           const imageUrl = await searchImage(parsed.imageQuery, userId);
           if (imageUrl) resolvedResult = JSON.stringify({ ...parsed, imageUrl });
         } else if (widget === "map" && parsed.placeName && !parsed.placePhotoUrl) {
-          const placePhotoUrl = await searchImage(parsed.placeName, userId);
-          if (placePhotoUrl) resolvedResult = JSON.stringify({ ...parsed, placePhotoUrl });
+          const place = await findPlace(parsed.placeName, userId, resolvedContext.location);
+          resolvedResult = JSON.stringify({ ...parsed, ...place });
         }
       } catch {
         // Non-fatal — result stays as-is
@@ -632,7 +632,7 @@ export const refreshExperienceImage = onCall<{
   const updatedResult: Record<string, unknown> = { ...parsed };
 
   if (typeof parsed.placeName === "string" && parsed.placeName) {
-    newImagePath = await searchImage(parsed.placeName, userId);
+    newImagePath = (await findPlace(parsed.placeName, userId)).placePhotoUrl ?? null;
     if (newImagePath) updatedResult.placePhotoUrl = newImagePath;
   } else if (typeof parsed.imageQuery === "string" && parsed.imageQuery) {
     newImagePath = await searchImage(parsed.imageQuery, userId);

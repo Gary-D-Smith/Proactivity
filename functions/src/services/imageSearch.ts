@@ -5,18 +5,18 @@
 
 import { defineSecret } from "firebase-functions/params";
 import * as admin from "firebase-admin";
+import { haversineDistanceMiles } from "../utils/geo";
 
 export const unsplashKey = defineSecret("UNSPLASH_ACCESS_KEY");
 export const placesApiKey = defineSecret("GOOGLE_PLACES_API_KEY");
 
 /**
  * Search for an image. Tries Google Places Photos first, falls back to Unsplash.
- * For map widgets pass the place name directly — Places is the right source.
- * For general photo widgets, Places will return null for non-place queries and
- * Unsplash takes over.
+ * For photo widgets only: Places returns null for non-place queries and Unsplash
+ * takes over. For a specific place use findPlace, which never uses stock photos.
  */
 export async function searchImage(query: string, userId: string): Promise<string | null> {
-  const placeUrl = await searchPlacePhoto(query);
+  const placeUrl = (await searchPlace(query))?.photoUrl;
   if (placeUrl) {
     console.log(`[ImageSearch] Places photo found for: ${query} → ${placeUrl.slice(0, 80)}...`);
     return uploadToStorage(placeUrl, query, userId);
@@ -59,18 +59,54 @@ async function uploadToStorage(sourceUrl: string, label: string, userId: string)
   }
 }
 
+export interface Coordinates {
+  latitude: number;
+  longitude: number;
+}
+
 /**
- * Fetch a venue photo from Google Places API (New).
- * Returns a direct photoUri or null if no results.
+ * Look up a specific place: its Google Maps photo (saved to Storage), address,
+ * and distance from the user. The photo is left out when Google has none, and
+ * the app shows the map instead.
  */
-export async function searchPlacePhoto(query: string): Promise<string | null> {
+export async function findPlace(
+  placeName: string,
+  userId: string,
+  near?: Coordinates
+): Promise<{ placePhotoUrl?: string; placeAddress?: string; distanceMiles?: number }> {
+  const place = await searchPlace(placeName, near);
+  if (!place) return {};
+  const placePhotoUrl = place.photoUrl
+    ? await uploadToStorage(place.photoUrl, placeName, userId)
+    : null;
+  return {
+    ...(placePhotoUrl && { placePhotoUrl }),
+    ...(place.address && { placeAddress: place.address }),
+    ...(near && place.location && {
+      distanceMiles: Math.round(10 * haversineDistanceMiles(
+        near.latitude, near.longitude, place.location.latitude, place.location.longitude
+      )) / 10,
+    }),
+  };
+}
+
+interface FoundPlace {
+  photoUrl: string | null;
+  address?: string;
+  location?: Coordinates;
+}
+
+/**
+ * Find the best match in the Google Places API (New), preferring places near
+ * `near` so a name shared by several branches finds the closest one.
+ */
+async function searchPlace(query: string, near?: Coordinates): Promise<FoundPlace | null> {
   const key = placesApiKey.value();
   if (!key) {
     console.warn("[ImageSearch] GOOGLE_PLACES_API_KEY not configured");
     return null;
   }
 
-  // Step 1: Text Search to find the place and its photo references
   let searchRes: Response;
   try {
     searchRes = await fetch("https://places.googleapis.com/v1/places:searchText", {
@@ -78,9 +114,20 @@ export async function searchPlacePhoto(query: string): Promise<string | null> {
       headers: {
         "Content-Type": "application/json",
         "X-Goog-Api-Key": key,
-        "X-Goog-FieldMask": "places.photos",
+        "X-Goog-FieldMask": "places.photos,places.shortFormattedAddress,places.location",
       },
-      body: JSON.stringify({ textQuery: query, maxResultCount: 1 }),
+      body: JSON.stringify({
+        textQuery: query,
+        maxResultCount: 1,
+        ...(near && {
+          locationBias: {
+            circle: {
+              center: { latitude: near.latitude, longitude: near.longitude },
+              radius: 20000,
+            },
+          },
+        }),
+      }),
     });
   } catch (err) {
     console.error("[ImageSearch] Places searchText fetch error:", err);
@@ -94,12 +141,25 @@ export async function searchPlacePhoto(query: string): Promise<string | null> {
   }
 
   const searchData = await searchRes.json() as {
-    places?: Array<{ photos?: Array<{ name: string }> }>;
+    places?: Array<{
+      photos?: Array<{ name: string }>;
+      shortFormattedAddress?: string;
+      location?: Coordinates;
+    }>;
   };
-  const photoName = searchData.places?.[0]?.photos?.[0]?.name;
-  if (!photoName) return null;
+  const place = searchData.places?.[0];
+  if (!place) return null;
+  const photoName = place.photos?.[0]?.name;
+  return {
+    photoUrl: photoName ? await fetchPhotoUrl(photoName, key) : null,
+    address: place.shortFormattedAddress,
+    location: place.location,
+  };
+}
 
-  // Step 2: Fetch the photo URI (skipHttpRedirect=true returns the URL instead of redirecting)
+/** Get a direct (temporary) URL for a Places photo. */
+async function fetchPhotoUrl(photoName: string, key: string): Promise<string | null> {
+  // skipHttpRedirect=true returns the URL instead of redirecting
   let photoRes: Response;
   try {
     photoRes = await fetch(
